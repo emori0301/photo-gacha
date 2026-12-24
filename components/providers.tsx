@@ -61,12 +61,11 @@ export function Providers({ children }: { children: React.ReactNode }) {
             offset={72}
             mobileOffset={{ top: 64 }}
             toastOptions={{
+              duration: 3000,
               classNames: {
                 toast:
-                  "!rounded-2xl !border-2 !border-ink !bg-card !text-ink !shadow-hard !font-sans",
-                description: "!text-ink-2",
-                error: "!bg-[#fff1ee]",
-                success: "!bg-[#f0faf3]",
+                  "!rounded-xl !border-0 !bg-ink !text-white !shadow-none !font-sans !font-bold",
+                error: "!bg-red-deep",
               },
             }}
           />

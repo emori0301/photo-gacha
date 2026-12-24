@@ -122,6 +122,31 @@ export function drawCards<T extends { rarity: Rarity }>(
   return result;
 }
 
+/**
+ * まとめて選んだ写真に、レア度を適当に割り振る（N が一番多く、UR が一番少ない）。
+ * 少ない枚数でも全部 N にならないよう、枚数に応じて上のレア度を最低 1 枚ずつ入れる。
+ */
+export function suggestRarities(
+  count: number,
+  rng: () => number = Math.random,
+): Rarity[] {
+  const atLeast = (share: number, from: number) =>
+    count >= from ? Math.max(1, Math.round(count * share)) : 0;
+  const plan: Rarity[] = [
+    ...Array<Rarity>(atLeast(0.04, 8)).fill("UR"),
+    ...Array<Rarity>(atLeast(0.1, 5)).fill("SSR"),
+    ...Array<Rarity>(atLeast(0.2, 2)).fill("SR"),
+    ...Array<Rarity>(atLeast(0.3, 3)).fill("R"),
+  ];
+  const result = Array.from({ length: count }, (_, i) => plan[i] ?? "N");
+  // Fisher–Yates
+  for (let i = result.length - 1; i > 0; i--) {
+    const j = Math.min(i, Math.floor(rng() * (i + 1)));
+    [result[i], result[j]] = [result[j], result[i]];
+  }
+  return result;
+}
+
 export function highestRarity(rarities: Iterable<Rarity>): Rarity | null {
   let best: Rarity | null = null;
   for (const r of rarities) {

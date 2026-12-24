@@ -1,12 +1,12 @@
 "use client";
 
-import { Download } from "lucide-react";
-import { useState } from "react";
+import { ChevronLeft, ChevronRight, Download, X } from "lucide-react";
+import Image from "next/image";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
-import { PhotoCard } from "@/components/cards/photo-card";
-import { RARITY_TEXT } from "@/components/cards/rarity";
+import { RarityTag } from "@/components/cards/rarity";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogBody, DialogContent } from "@/components/ui/dialog";
+import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { RARITY_META, type Rarity } from "@/lib/constants/rarity";
 import { cn, formatDate } from "@/lib/utils";
 
@@ -49,67 +49,152 @@ async function download(url: string, name: string) {
   setTimeout(() => URL.revokeObjectURL(href), 1000);
 }
 
+/**
+ * 引いたカードの写真を大きく見る画面。カードの形には切り抜かず、写真をまるごと見せる。
+ * items の並び順で前後のカードへ移れる。
+ */
 export function CardDetailDialog({
-  item,
-  onOpenChange,
+  items,
+  openId,
+  onOpenIdChange,
 }: {
-  item: CollectedCard | null;
-  onOpenChange: (open: boolean) => void;
+  items: CollectedCard[];
+  openId: string | null;
+  onOpenIdChange: (id: string | null) => void;
 }) {
   const [downloading, setDownloading] = useState(false);
+  const index = items.findIndex((i) => i.id === openId);
+  const item = items[index];
+  const prev = items[index - 1];
+  const next = items[index + 1];
+  const swipeFrom = useRef<number | null>(null);
+
+  const go = (to: CollectedCard | undefined) => to && onOpenIdChange(to.id);
+
   return (
-    <Dialog open={!!item} onOpenChange={onOpenChange}>
+    <Dialog open={!!item} onOpenChange={(o) => !o && onOpenIdChange(null)}>
       {item && (
-        <DialogContent title={item.image.name} className="max-w-3xl">
-          <DialogBody className="grid gap-6 pt-3 sm:grid-cols-[minmax(0,300px)_1fr]">
-            <div className="mx-auto w-full max-w-[300px]">
-              <PhotoCard card={item.image} size="lg" sizes="300px" priority />
+        <DialogContent
+          title={item.image.name}
+          hideTitle
+          showClose={false}
+          className="max-w-4xl"
+          onKeyDown={(e) => {
+            if (e.key === "ArrowLeft") go(prev);
+            if (e.key === "ArrowRight") go(next);
+          }}
+        >
+          <div className="min-h-0 overflow-y-auto md:grid md:grid-cols-[1fr_300px]">
+            <div
+              className="relative grid h-[min(50dvh,520px)] touch-pan-y place-items-center bg-ink md:h-[min(80dvh,620px)]"
+              onPointerDown={(e) => {
+                swipeFrom.current =
+                  e.pointerType === "touch" ? e.clientX : null;
+              }}
+              onPointerUp={(e) => {
+                if (swipeFrom.current === null) return;
+                const moved = e.clientX - swipeFrom.current;
+                swipeFrom.current = null;
+                if (moved > 48) go(prev);
+                if (moved < -48) go(next);
+              }}
+            >
+              <Image
+                key={item.id}
+                src={item.image.imageUrl}
+                alt={item.image.name}
+                fill
+                sizes="(min-width: 768px) 600px, 100vw"
+                className="animate-fade-in object-contain"
+                draggable={false}
+              />
+              <NavButton side="left" to={prev} onGo={go} />
+              <NavButton side="right" to={next} onGo={go} />
+              <DialogClose asChild>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label="閉じる"
+                  className="absolute top-2 right-2 bg-ink/60 text-white hover:bg-ink"
+                >
+                  <X className="size-5" />
+                </Button>
+              </DialogClose>
             </div>
-            <div className="space-y-5">
-              <p
-                className={cn(
-                  "font-display text-2xl",
-                  RARITY_TEXT[item.image.rarity],
-                )}
-              >
-                {RARITY_META[item.image.rarity].name}
-              </p>
-              {item.image.description && (
-                <p className="whitespace-pre-wrap break-words leading-relaxed">
-                  {item.image.description}
+            <div className="flex flex-col gap-4 p-5">
+              <div>
+                <p className="flex items-center gap-2 font-bold text-sm">
+                  <RarityTag rarity={item.image.rarity} />
+                  {RARITY_META[item.image.rarity].name}
                 </p>
-              )}
-              <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm">
-                <dt className="text-ink-2">作者</dt>
-                <dd className="font-bold">
+                <p className="mt-2 font-extrabold text-xl leading-snug [overflow-wrap:anywhere]">
+                  {item.image.name}
+                </p>
+                {item.image.description && (
+                  <p className="mt-2 whitespace-pre-wrap leading-relaxed [overflow-wrap:anywhere]">
+                    {item.image.description}
+                  </p>
+                )}
+              </div>
+              <dl className="grid grid-cols-[auto_1fr] gap-x-5 gap-y-1.5 text-sm">
+                <dt className="text-ink-2">撮った人</dt>
+                <dd className="[overflow-wrap:anywhere]">
                   {item.image.creatorName ?? "不明"}
                 </dd>
+                <dt className="text-ink-2">はじめて引いた日</dt>
+                <dd>{formatDate(item.obtainedAt)}</dd>
                 <dt className="text-ink-2">持っている枚数</dt>
-                <dd className="font-mono font-bold">{item.count} 枚</dd>
-                <dt className="text-ink-2">はじめて入手</dt>
-                <dd className="font-bold">{formatDate(item.obtainedAt)}</dd>
+                <dd className="tabular-nums">{item.count}枚</dd>
               </dl>
               <Button
                 variant="secondary"
+                className="md:mt-auto"
                 disabled={downloading}
                 onClick={async () => {
                   setDownloading(true);
                   try {
                     await download(item.image.imageUrl, item.image.name);
                   } catch {
-                    toast.error("ダウンロードに失敗しました");
+                    toast.error("保存できませんでした");
                   } finally {
                     setDownloading(false);
                   }
                 }}
               >
                 <Download />
-                {downloading ? "準備中…" : "画像を保存"}
+                {downloading ? "準備中…" : "写真を保存"}
               </Button>
             </div>
-          </DialogBody>
+          </div>
         </DialogContent>
       )}
     </Dialog>
+  );
+}
+
+function NavButton({
+  side,
+  to,
+  onGo,
+}: {
+  side: "left" | "right";
+  to: CollectedCard | undefined;
+  onGo: (to: CollectedCard) => void;
+}) {
+  if (!to) return null;
+  const Icon = side === "left" ? ChevronLeft : ChevronRight;
+  return (
+    <Button
+      variant="ghost"
+      size="icon"
+      aria-label={side === "left" ? "前のカード" : "次のカード"}
+      onClick={() => onGo(to)}
+      className={cn(
+        "absolute top-1/2 -translate-y-1/2 bg-ink/60 text-white hover:bg-ink",
+        side === "left" ? "left-2" : "right-2",
+      )}
+    >
+      <Icon className="size-5" />
+    </Button>
   );
 }

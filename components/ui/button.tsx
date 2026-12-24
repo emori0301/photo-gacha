@@ -5,30 +5,30 @@ import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
   [
-    "inline-flex shrink-0 select-none items-center justify-center gap-2 whitespace-nowrap rounded-full font-bold",
-    "border-2 border-ink transition-[transform,box-shadow,background-color] duration-100",
-    "disabled:pointer-events-none disabled:opacity-45",
+    "inline-flex shrink-0 select-none items-center justify-center gap-2 whitespace-nowrap rounded-xl font-bold",
+    "transition-colors duration-100",
+    "disabled:pointer-events-none disabled:bg-paper-2 disabled:text-ink-3 disabled:ring-0",
     "[&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   ],
   {
     variants: {
       variant: {
-        primary:
-          "bg-red text-white shadow-hard hover:bg-red-deep active:translate-x-[3px] active:translate-y-[3px] active:shadow-none",
+        primary: "bg-red text-white hover:bg-red-deep active:bg-red-deep",
         secondary:
-          "bg-card text-ink shadow-hard hover:bg-paper-2 active:translate-x-[3px] active:translate-y-[3px] active:shadow-none",
-        yellow:
-          "bg-mustard text-ink shadow-hard hover:brightness-95 active:translate-x-[3px] active:translate-y-[3px] active:shadow-none",
-        ghost: "border-transparent bg-transparent text-ink hover:bg-ink/6",
+          "bg-card text-ink ring-1 ring-ink/20 ring-inset hover:bg-paper-2 active:bg-paper-2",
+        /** 暗い背景（めくる画面）の上に置く主ボタン */
+        light: "bg-white text-ink hover:bg-paper-2 active:bg-paper-2",
+        ghost:
+          "text-ink hover:bg-ink/6 active:bg-ink/10 disabled:bg-transparent",
         danger:
-          "border-red-deep bg-card text-red-deep hover:bg-red hover:text-white hover:border-ink",
+          "text-red-deep hover:bg-red-soft active:bg-red-soft disabled:bg-transparent",
       },
       size: {
-        sm: "h-8 px-3 text-sm",
-        md: "h-10 px-5 text-[15px]",
-        lg: "h-13 px-7 text-lg",
-        icon: "size-10",
-        "icon-sm": "size-8",
+        sm: "h-9 px-3 text-sm",
+        md: "h-11 px-5 text-[15px]",
+        lg: "h-13 px-7 text-[17px]",
+        icon: "size-11",
+        "icon-sm": "size-9",
       },
     },
     defaultVariants: { variant: "primary", size: "md" },

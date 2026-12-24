@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils";
 
 // 文字は 16px 以上にする（iPhone は 16px 未満の入力欄にフォーカスすると画面を拡大し、そのまま戻らない）
 const control =
-  "w-full rounded-xl border-2 border-ink bg-card px-3.5 text-base text-ink placeholder:text-ink-3 outline-none transition-shadow focus-visible:shadow-[0_0_0_3px_var(--color-mustard)] focus-visible:outline-none disabled:opacity-50 aria-invalid:border-red-deep";
+  "w-full rounded-xl border border-ink/25 bg-card px-3.5 text-base text-ink placeholder:text-ink-3 outline-none transition-shadow focus-visible:border-ink focus-visible:shadow-[0_0_0_1px_var(--color-ink)] focus-visible:outline-none disabled:opacity-50 aria-invalid:border-red aria-invalid:shadow-[0_0_0_1px_var(--color-red)]";
 
 export function Input({ className, ...props }: React.ComponentProps<"input">) {
   return <input className={cn(control, "h-11", className)} {...props} />;
@@ -58,7 +58,7 @@ export function Field({
         {counter && (
           <span
             className={cn(
-              "font-mono text-xs",
+              "text-xs tabular-nums",
               counter.value > counter.max ? "text-red-deep" : "text-ink-3",
             )}
           >

@@ -1,6 +1,5 @@
 "use client";
 
-import { AlertTriangle } from "lucide-react";
 import { RarityTag } from "@/components/cards/rarity";
 import {
   RARITY_LIST,
@@ -44,21 +43,19 @@ export function RateEditor({
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <label className="inline-flex items-center gap-2 text-sm font-bold">
+        <label className="inline-flex items-center gap-2 text-sm">
           <input
             type="checkbox"
             checked={autoBalance}
             onChange={(e) => onAutoBalanceChange(e.target.checked)}
-            className="size-4 accent-[var(--color-red)]"
+            className="size-4 accent-[var(--color-ink)]"
           />
           合計が 100% になるよう自動で調整
         </label>
         <span
           className={cn(
-            "rounded-full border-2 px-2.5 py-0.5 font-mono text-sm font-medium",
-            ok
-              ? "border-ink bg-mint"
-              : "border-red-deep bg-[#fff1ee] text-red-deep",
+            "font-bold text-sm tabular-nums",
+            ok ? "text-ink-2" : "text-red-deep",
           )}
           aria-live="polite"
         >
@@ -94,7 +91,7 @@ export function RateEditor({
                   value={rates[r]}
                   onChange={(e) => set(r, e.target.valueAsNumber)}
                   aria-label={`${r} の排出率（数値）`}
-                  className="h-9 w-full rounded-lg border-2 border-ink bg-card pr-6 pl-2 text-right font-mono text-base outline-none focus-visible:shadow-[0_0_0_3px_var(--color-mustard)]"
+                  className="h-10 w-full rounded-lg border border-ink/25 bg-card pr-6 pl-2 text-right text-base tabular-nums outline-none focus-visible:border-ink focus-visible:shadow-[0_0_0_1px_var(--color-ink)]"
                 />
                 <span className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-xs text-ink-3">
                   %
@@ -102,18 +99,12 @@ export function RateEditor({
               </div>
               <p className="col-span-3 -mt-1 text-xs text-ink-2 sm:col-span-1 sm:mt-0">
                 {orphan ? (
-                  <span className="inline-flex items-center gap-1 text-red-deep">
-                    <AlertTriangle className="size-3.5" />
-                    カード 0 種
-                  </span>
+                  "カードなし"
                 ) : (
                   <>
-                    {count} 種
+                    {count}枚
                     {count > 0 && actual[r] !== undefined && (
-                      <span className="text-ink-3">
-                        {" "}
-                        ・ 実 {formatPercent(actual[r] ?? 0)}
-                      </span>
+                      <> ・ 実際 {formatPercent(actual[r] ?? 0)}</>
                     )}
                   </>
                 )}
@@ -130,7 +121,7 @@ export function RateEditor({
       )}
       {RARITY_LIST.some((r) => rates[r] > 0 && !countByRarity[r]) && (
         <p className="text-xs text-ink-2">
-          カードが入っていないレア度の枠は、入っているレア度に按分されます。「実」が実際の確率です。
+          カードが入っていないレア度の分は、入っているレア度に割り振られます。「実際」がその結果の確率です。
         </p>
       )}
     </div>

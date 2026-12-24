@@ -413,6 +413,33 @@ describe("pack", () => {
     expect(listed.creatorName).toBe("alice");
     expect((listed.odds.N ?? 0) + (listed.odds.UR ?? 0)).toBeCloseTo(100);
   });
+
+  it("一覧のなかみはレア度だけを伝え、引いていないカードの名前や写真は渡さない", async () => {
+    const alice = await makeUser("alice");
+    const bob = await makeUser("bob", PACK_OPEN_COST);
+    const photos = await addPhotos(alice.api, ["N", "UR", "R"]);
+    const pack = await alice.api.pack.create({
+      name: "p",
+      imageIds: photos.map((p) => p.id),
+      rarityRates: DEFAULT_RARITY_RATES,
+    });
+
+    const [before] = await bob.api.pack.list();
+    // レアなものから並ぶ
+    expect(before.cards.map((c) => c.rarity)).toEqual(["UR", "R", "N"]);
+    expect(before.cards.every((c) => !c.owned)).toBe(true);
+    for (const card of before.cards) {
+      expect(Object.keys(card).sort()).toEqual(["id", "owned", "rarity"]);
+    }
+
+    const { cards } = await bob.api.pack.open({ packId: pack.id });
+    const pulled = new Set(cards.map((c) => c.id));
+    const [after] = await bob.api.pack.list();
+    for (const card of after.cards) {
+      expect(card.owned).toBe(pulled.has(card.id));
+    }
+    expect(after.ownedCount).toBe(pulled.size);
+  });
 });
 
 describe("pack.open", () => {

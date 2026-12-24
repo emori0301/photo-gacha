@@ -33,6 +33,7 @@ function saveDismissed() {
 
 /**
  * ブラウザで開いているときに、ホーム画面への追加を案内する。
+ * 「回す」ボタンに重ならないよう、浮かせずにページの一番下へ置く。
  * Android / PC の Chrome はインストールの確認を出し、iPhone は共有メニューからの手順を見せる。
  */
 export function InstallBanner() {
@@ -64,14 +65,9 @@ export function InstallBanner() {
     <>
       <aside
         aria-label="アプリとして使う"
-        className="fixed inset-x-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-30 mx-auto flex max-w-md animate-rise items-center gap-3 rounded-2xl border-2 border-ink bg-card py-2.5 pr-2 pl-3 shadow-hard md:inset-x-auto md:right-6 md:bottom-6 md:w-96"
+        className="mt-6 flex items-center gap-3 rounded-2xl bg-card py-3 pr-2 pl-4 md:max-w-md"
       >
-        <span
-          aria-hidden
-          className="grid size-11 shrink-0 place-items-center rounded-xl border-2 border-ink bg-mustard"
-        >
-          <CapsuleMark className="size-7" />
-        </span>
+        <CapsuleMark className="size-9 shrink-0" />
         <div className="min-w-0 flex-1">
           <p className="text-sm font-bold">アプリとして使う</p>
           {/* 文節の途中で折り返さないよう、まとまりごとに inline-block にする */}
@@ -80,7 +76,7 @@ export function InstallBanner() {
             <span>すぐ開けます</span>
           </p>
         </div>
-        <Button size="sm" onClick={install}>
+        <Button variant="secondary" size="sm" onClick={install}>
           追加する
         </Button>
         <Button
@@ -120,7 +116,7 @@ export function InstallBanner() {
               </Step>
               <Step n={3}>「追加」をタップ</Step>
             </ol>
-            <p className="mt-5 rounded-xl bg-paper-2 px-3 py-2 text-xs text-ink-2">
+            <p className="mt-5 text-ink-2 text-xs leading-relaxed">
               LINE などのアプリの中で開いているときは、先に「Safari
               で開く」を選んでください。
             </p>
@@ -136,7 +132,7 @@ function Step({ n, children }: { n: number; children: React.ReactNode }) {
     <li className="flex gap-3">
       <span
         aria-hidden
-        className="grid size-7 shrink-0 place-items-center rounded-full border-2 border-ink bg-mustard font-mono text-sm font-bold"
+        className="grid size-7 shrink-0 place-items-center rounded-full bg-ink font-bold text-sm text-white"
       >
         {n}
       </span>
