@@ -6,42 +6,32 @@ import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import sharp from "sharp";
 
-const INK = "#211d1a";
-const RED = "#e0402a";
-const CARD = "#fffdf8";
-const MUSTARD = "#f2b52c";
+const INK = "#1a1c1e";
+const RED = "#d7321f";
+const WHITE = "#ffffff";
+const GROUND = "#e3e6e8";
 
-/** CapsuleMark と同じ図形（32×32）。shadow を渡すと右下にずらした影を付ける */
-function capsule(shadow = 0) {
+/** CapsuleMark と同じ図形（32×32） */
+function capsule() {
   return [
-    shadow &&
-      `<circle cx="${16 + shadow}" cy="${16 + shadow}" r="14.25" fill="${INK}"/>`,
-    `<path d="M3 16a13 13 0 0 1 26 0Z" fill="${RED}"/>`,
-    `<path d="M3 16h26a13 13 0 0 1-26 0Z" fill="${CARD}"/>`,
-    `<circle cx="16" cy="16" r="13" fill="none" stroke="${INK}" stroke-width="2.5"/>`,
-    `<path d="M3 16h26" stroke="${INK}" stroke-width="2.5"/>`,
-    `<path d="M9.5 10.5a8 8 0 0 1 5-3.5" stroke="#fff" stroke-width="2" stroke-linecap="round" fill="none" opacity=".8"/>`,
-  ]
-    .filter(Boolean)
-    .join("");
+    `<circle cx="16" cy="16" r="14" fill="${WHITE}"/>`,
+    `<path d="M2 16a14 14 0 0 1 28 0Z" fill="${RED}"/>`,
+    `<path d="M2 16h28" stroke="${INK}" stroke-opacity=".4" stroke-width="1.2"/>`,
+    `<circle cx="16" cy="16" r="13.5" fill="none" stroke="${INK}" stroke-opacity=".32"/>`,
+    `<path d="M7.6 11.2a10 10 0 0 1 4.6-4.4" stroke="#fff" stroke-width="1.8" stroke-linecap="round" fill="none" opacity=".75"/>`,
+  ].join("");
 }
 
 /**
- * マスタードの地にドット柄とカプセル。512×512。
+ * 画面の地と同じ灰色の上にカプセル。512×512。
  * 角丸なしのものはマスカブル（OS が丸や角丸で切り抜く）用。カプセルは切り抜かれない中央 80% の円に収まる大きさ。
  */
 function tile({ rounded }: { rounded: boolean }) {
-  const size = 340;
-  const shadow = 1;
-  const scale = size / 32;
-  // 影の分だけ左上へ寄せて、影込みの見た目を中央にする
-  const offset = (512 - size) / 2 - (shadow / 2) * scale;
-  const rx = rounded ? 112 : 0;
+  const size = 400;
+  const offset = (512 - size) / 2;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-<defs><pattern id="dots" width="36" height="36" patternUnits="userSpaceOnUse"><circle cx="18" cy="18" r="3.2" fill="${INK}" fill-opacity=".12"/></pattern></defs>
-<rect width="512" height="512" rx="${rx}" fill="${MUSTARD}"/>
-<rect width="512" height="512" rx="${rx}" fill="url(#dots)"/>
-<g transform="translate(${offset} ${offset}) scale(${scale})">${capsule(shadow)}</g>
+<rect width="512" height="512" rx="${rounded ? 112 : 0}" fill="${GROUND}"/>
+<g transform="translate(${offset} ${offset}) scale(${size / 32})">${capsule()}</g>
 </svg>`;
 }
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useState } from "react";
 import { PageTitle } from "@/components/common/empty-state";
 import { Segmented } from "@/components/ui/segmented";
 import { PackManager } from "./pack-manager";
@@ -14,6 +15,8 @@ export function StudioView() {
   const pathname = usePathname();
   const params = useSearchParams();
   const tab: Tab = params.get("tab") === "packs" ? "packs" : "photos";
+  // カードを作った直後に「この写真でパックを作る」を選んだときの、入れるカード
+  const [starter, setStarter] = useState<string[] | null>(null);
 
   const setTab = (next: Tab) => {
     router.replace(next === "photos" ? pathname : `${pathname}?tab=${next}`, {
@@ -24,11 +27,15 @@ export function StudioView() {
   return (
     <>
       <PageTitle
-        title="工房"
-        lead="写真をカードにして、パックに詰めよう。"
+        title="つくる"
+        lead={
+          tab === "photos"
+            ? "写真を選ぶと、1枚ずつカードになります。"
+            : "カードをまとめると、みんなが引けるガチャになります。"
+        }
         action={
           <Segmented
-            label="工房のメニュー"
+            label="つくるもの"
             value={tab}
             onChange={setTab}
             options={[
@@ -40,11 +47,20 @@ export function StudioView() {
       />
       {tab === "photos" ? (
         <>
-          <PhotoUploader />
+          <PhotoUploader
+            onMakePack={(imageIds) => {
+              setStarter(imageIds);
+              setTab("packs");
+            }}
+          />
           <PhotoList />
         </>
       ) : (
-        <PackManager onGoToPhotos={() => setTab("photos")} />
+        <PackManager
+          starter={starter}
+          onStarterUsed={() => setStarter(null)}
+          onGoToPhotos={() => setTab("photos")}
+        />
       )}
     </>
   );

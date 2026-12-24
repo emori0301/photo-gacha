@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_RARITY_RATES,
   RARITY_LIST,
+  RATE_PRESETS,
   type Rarity,
 } from "@/lib/constants/rarity";
 import {
@@ -11,6 +12,7 @@ import {
   isValidRarityRates,
   parseRarityRates,
   rebalanceRates,
+  suggestRarities,
   sumRates,
 } from "@/lib/gacha";
 
@@ -208,5 +210,38 @@ describe("rebalanceRates", () => {
       expect(sumRates(next)).toBe(100);
       for (const r of RARITY_LIST) expect(next[r]).toBeGreaterThanOrEqual(0);
     }
+  });
+});
+
+describe("RATE_PRESETS", () => {
+  it("どれも合計 100% で、内容が重ならない", () => {
+    for (const preset of RATE_PRESETS) {
+      expect(isValidRarityRates(preset.rates), preset.id).toBe(true);
+    }
+    expect(new Set(RATE_PRESETS.map((p) => JSON.stringify(p.rates))).size).toBe(
+      RATE_PRESETS.length,
+    );
+  });
+});
+
+describe("suggestRarities", () => {
+  it("枚数どおりに割り振り、2 枚以上なら全部 N にはしない", () => {
+    expect(suggestRarities(0)).toEqual([]);
+    expect(suggestRarities(1)).toEqual(["N"]);
+    for (let n = 2; n <= 30; n++) {
+      const result = suggestRarities(n, seeded(n));
+      expect(result).toHaveLength(n);
+      expect(result.some((r) => r !== "N")).toBe(true);
+    }
+  });
+
+  it("上のレア度ほど少なくなる", () => {
+    const result = suggestRarities(30, seeded(1));
+    const count = (r: string) => result.filter((x) => x === r).length;
+    expect(count("N")).toBeGreaterThan(count("R"));
+    expect(count("R")).toBeGreaterThan(count("SR"));
+    expect(count("SR")).toBeGreaterThan(count("SSR"));
+    expect(count("SSR")).toBeGreaterThan(count("UR"));
+    expect(count("UR")).toBeGreaterThan(0);
   });
 });

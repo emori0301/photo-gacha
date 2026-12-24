@@ -1,28 +1,50 @@
 "use client";
 
-import { Pencil, Plus, Trash2 } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 import Image from "next/image";
-import { useState } from "react";
+import Link from "next/link";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { RarityTag } from "@/components/cards/rarity";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { EmptyState, Skeleton } from "@/components/common/empty-state";
+import { ShareButton } from "@/components/common/share-button";
 import { CapsuleMark } from "@/components/shell/logo";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+} from "@/components/ui/dialog";
 import { PACK_CREATE_REWARD } from "@/lib/constants/points";
-import { RARITY_LIST } from "@/lib/constants/rarity";
 import { errorMessage, trpc } from "@/lib/trpc/client";
-import { formatPercent } from "@/lib/utils";
-import { type EditablePack, PackEditorDialog } from "./pack-editor-dialog";
+import {
+  type CreatedPack,
+  type EditablePack,
+  PackEditorDialog,
+} from "./pack-editor-dialog";
 
-export function PackManager({ onGoToPhotos }: { onGoToPhotos: () => void }) {
+export function PackManager({
+  starter,
+  onStarterUsed,
+  onGoToPhotos,
+}: {
+  /** 開いてすぐに、このカードを入れたパックを作り始める */
+  starter: string[] | null;
+  onStarterUsed: () => void;
+  onGoToPhotos: () => void;
+}) {
   const utils = trpc.useUtils();
   const packs = trpc.pack.mine.useQuery();
   const photos = trpc.image.mine.useQuery();
   const remove = trpc.pack.delete.useMutation();
 
-  const [editorOpen, setEditorOpen] = useState(false);
-  const [editing, setEditing] = useState<EditablePack | null>(null);
+  const [editor, setEditor] = useState<{
+    open: boolean;
+    pack: EditablePack | null;
+    imageIds: string[];
+  }>({ open: false, pack: null, imageIds: [] });
+  const [created, setCreated] = useState<CreatedPack | null>(null);
   const [deleting, setDeleting] = useState<{
     id: string;
     name: string;
@@ -31,10 +53,16 @@ export function PackManager({ onGoToPhotos }: { onGoToPhotos: () => void }) {
 
   const photoList = photos.data ?? [];
 
-  const openEditor = (pack: EditablePack | null) => {
-    setEditing(pack);
-    setEditorOpen(true);
-  };
+  const openEditor = (pack: EditablePack | null, imageIds: string[] = []) =>
+    setEditor({ open: true, pack, imageIds });
+
+  useEffect(() => {
+    if (!starter) return;
+    // 直前の「カードにしました」が、開いた画面の見出しに重ならないようにする
+    toast.dismiss();
+    setEditor({ open: true, pack: null, imageIds: starter });
+    onStarterUsed();
+  }, [starter, onStarterUsed]);
 
   const confirmDelete = async () => {
     if (!deleting) return;
@@ -64,106 +92,73 @@ export function PackManager({ onGoToPhotos }: { onGoToPhotos: () => void }) {
   if (photoList.length === 0) {
     return (
       <EmptyState
-        title="まずは写真をカードにしよう"
-        action={<Button onClick={onGoToPhotos}>写真を登録する</Button>}
+        title="まずは写真をカードにしましょう"
+        action={<Button onClick={onGoToPhotos}>写真を選ぶ</Button>}
       >
-        パックには自分のカードを入れられます。1 枚からでも作れます。
+        パックには自分のカードを入れます。1枚からでも作れます。
       </EmptyState>
     );
   }
 
-  const photoById = new Map(photoList.map((p) => [p.id, p]));
-
   return (
     <div>
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-ink-2">
-          パックを作ると +{PACK_CREATE_REWARD}
-          pt。ガチャ画面にみんなのパックとして並びます。
-        </p>
-        <Button onClick={() => openEditor(null)}>
-          <Plus />
-          新しいパック
-        </Button>
-      </div>
-
       {!packs.data?.length ? (
         <EmptyState
           title="まだパックがありません"
           action={
             <Button onClick={() => openEditor(null)}>
               <Plus />
-              最初のパックを作る
+              新しいパック
             </Button>
           }
-        />
+        >
+          作ると +{PACK_CREATE_REWARD}
+          pt。リンクを送って友だちに引いてもらえます。
+        </EmptyState>
       ) : (
-        <ul className="space-y-3">
-          {packs.data.map((pack) => {
-            const cards = pack.imageIds
-              .map((id) => photoById.get(id))
-              .filter((p) => p !== undefined);
-            return (
-              <li
-                key={pack.id}
-                className="flex flex-col gap-4 rounded-2xl border-2 border-ink bg-card p-4 shadow-hard-sm sm:flex-row sm:items-center"
-              >
-                <div className="flex min-w-0 flex-1 items-center gap-4">
-                  <div className="relative size-16 shrink-0 overflow-hidden rounded-xl border-2 border-ink bg-paper-2">
+        <>
+          <Button
+            className="mb-4 w-full sm:w-auto"
+            onClick={() => openEditor(null)}
+          >
+            <Plus />
+            新しいパック（+{PACK_CREATE_REWARD}pt）
+          </Button>
+          <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+            {packs.data.map((pack) => (
+              <li key={pack.id} className="rounded-2xl bg-card p-3.5">
+                <div className="flex items-center gap-3.5">
+                  <div className="relative size-18 shrink-0 overflow-hidden rounded-xl bg-paper-2">
                     {pack.thumbnailUrl ? (
                       <Image
                         src={pack.thumbnailUrl}
                         alt=""
                         fill
-                        sizes="64px"
+                        sizes="72px"
                         className="object-cover"
                       />
                     ) : (
                       <CapsuleMark className="absolute inset-0 m-auto size-9" />
                     )}
                   </div>
-                  <div className="min-w-0">
-                    <p className="truncate font-bold">{pack.name}</p>
-                    <p className="text-xs text-ink-2">
-                      全 {pack.imageIds.length} 種
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-extrabold text-[17px]">
+                      {pack.name}
                     </p>
-                    <div className="mt-1.5 flex flex-wrap gap-x-2.5 gap-y-1">
-                      {RARITY_LIST.map((r) => (
-                        <span
-                          key={r}
-                          className="inline-flex items-center gap-1 font-mono text-[11px] text-ink-2"
-                        >
-                          <RarityTag rarity={r} size="sm" />
-                          {formatPercent(pack.rarityRates[r])}
-                        </span>
-                      ))}
-                    </div>
+                    <p className="mt-0.5 truncate text-ink-2 text-sm">
+                      {pack.imageIds.length}枚入り
+                      {pack.description && ` ・ ${pack.description}`}
+                    </p>
                   </div>
                 </div>
-                <div className="flex -space-x-5 pl-1">
-                  {cards.slice(0, 5).map((c, i) => (
-                    <div
-                      key={c.id}
-                      className="relative size-11 overflow-hidden rounded-lg border-2 border-ink bg-paper-2"
-                      style={{ transform: `rotate(${(i - 2) * 5}deg)` }}
-                    >
-                      <Image
-                        src={c.imageUrl}
-                        alt=""
-                        fill
-                        sizes="44px"
-                        className="object-cover"
-                      />
-                    </div>
-                  ))}
-                </div>
-                <div className="flex gap-2 sm:ml-2">
+                <div className="mt-3 flex gap-2">
+                  <ShareButton pack={pack} size="sm" className="flex-1" />
                   <Button
                     variant="secondary"
                     size="sm"
+                    className="flex-1"
                     onClick={() => openEditor(pack)}
                   >
-                    <Pencil />
                     編集
                   </Button>
                   <Button
@@ -182,17 +177,44 @@ export function PackManager({ onGoToPhotos }: { onGoToPhotos: () => void }) {
                   </Button>
                 </div>
               </li>
-            );
-          })}
-        </ul>
+            ))}
+          </ul>
+        </>
       )}
 
       <PackEditorDialog
-        open={editorOpen}
-        onOpenChange={setEditorOpen}
-        pack={editing}
+        open={editor.open}
+        onOpenChange={(open) => setEditor((e) => ({ ...e, open }))}
+        pack={editor.pack}
+        initialImageIds={editor.imageIds}
         photos={photoList}
+        onCreated={setCreated}
       />
+
+      <Dialog open={!!created} onOpenChange={(o) => !o && setCreated(null)}>
+        {created && (
+          <DialogContent title="パックを作りました" className="max-w-sm">
+            <DialogBody className="pt-2">
+              <p className="leading-relaxed">
+                「{created.name}
+                」がガチャに並びました。リンクを送ると、友だちがこのパックを開けます。
+              </p>
+              <p className="mt-2 text-ink-2 text-sm">
+                {created.bonusGranted > 0
+                  ? `作ったボーナス +${created.bonusGranted}pt`
+                  : "今日の作成ボーナスは上限に達しています"}
+              </p>
+            </DialogBody>
+            <DialogFooter>
+              <Button asChild variant="ghost">
+                <Link href={`/?pack=${created.id}`}>自分で引いてみる</Link>
+              </Button>
+              <ShareButton pack={created} variant="primary" />
+            </DialogFooter>
+          </DialogContent>
+        )}
+      </Dialog>
+
       <ConfirmDialog
         open={!!deleting}
         onOpenChange={(o) => !o && setDeleting(null)}

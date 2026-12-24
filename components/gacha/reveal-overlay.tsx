@@ -1,8 +1,7 @@
 "use client";
 
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { RotateCcw, X } from "lucide-react";
-import Link from "next/link";
+import { X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   CardBack,
@@ -10,9 +9,7 @@ import {
   NewBadge,
   PhotoCard,
 } from "@/components/cards/photo-card";
-import { RARITY_HEX, RARITY_TEXT } from "@/components/cards/rarity";
 import { Button } from "@/components/ui/button";
-import { PACK_OPEN_COST } from "@/lib/constants/points";
 import { RARITY_META, type Rarity } from "@/lib/constants/rarity";
 import { cn } from "@/lib/utils";
 
@@ -23,41 +20,35 @@ export type RevealCard = {
   imageUrl: string;
   rarity: Rarity;
   creatorName: string | null;
+  /** 「◯◯さんの写真」の代わりに出す文（見本のガチャ用） */
+  credit?: string;
   isNew: boolean;
   owned: number;
 };
 
-const CONFETTI = Array.from({ length: 28 }, (_, i) => {
-  const angle = (i / 28) * Math.PI * 2;
-  const dist = 140 + ((i * 37) % 90);
-  return {
-    dx: `${Math.round(Math.cos(angle) * dist)}px`,
-    dy: `${Math.round(Math.sin(angle) * dist)}px`,
-    rot: `${(i * 67) % 360}deg`,
-    color: ["#e0402a", "#f2b52c", "#2f6fd0", "#2c9a66", "#8a4bd6"][i % 5],
-    delay: `${(i % 4) * 40}ms`,
-    shape: i % 3 === 0 ? "rounded-full" : "rounded-[2px]",
-  };
-});
+/** 2 枚目からは、裏面を一瞬見せてから自分でめくれる（1 枚につき 1 タップで進める） */
+const AUTO_FLIP_MS = 420;
 
-function isShiny(r: Rarity) {
-  return r === "SR" || r === "SSR" || r === "UR";
-}
+/** 当たりのときに変える背景と集中線の色。N・R は変えない */
+const STAGE: Partial<Record<Rarity, { bg: string; line: string }>> = {
+  SR: { bg: "#17263f", line: "#8fb4ee" },
+  SSR: { bg: "#38290a", line: "#f0cb6c" },
+  UR: { bg: "#0b0c0e", line: "#ffffff" },
+};
 
 export function RevealOverlay({
   open,
   packName,
   cards,
-  points,
   onClose,
-  onAgain,
+  actions,
 }: {
   open: boolean;
   packName: string;
   cards: RevealCard[];
-  points: number;
   onClose: () => void;
-  onAgain: () => void;
+  /** 結果の下に置くボタン */
+  actions: React.ReactNode;
 }) {
   const [index, setIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
@@ -66,15 +57,26 @@ export function RevealOverlay({
 
   // 新しい結果が来たら最初から
   useEffect(() => {
-    if (open) {
-      setIndex(0);
-      setFlipped(false);
-      setSummary(false);
+    if (!open) return;
+    setIndex(0);
+    setFlipped(false);
+    setSummary(false);
+    // めくったときに写真が遅れて出ないよう、先に読み込んでおく
+    for (const card of cards) {
+      const image = new window.Image();
+      image.src = card.imageUrl;
     }
-  }, [open]);
+  }, [open, cards]);
+
+  useEffect(() => {
+    if (!open || index === 0) return;
+    const timer = setTimeout(() => setFlipped(true), AUTO_FLIP_MS);
+    return () => clearTimeout(timer);
+  }, [open, index]);
 
   const current = cards[index];
   const isLast = index === cards.length - 1;
+  const stage = !summary && flipped && current && STAGE[current.rarity];
 
   const advance = useCallback(() => {
     if (summary) return;
@@ -88,14 +90,13 @@ export function RevealOverlay({
     }
   }, [summary, flipped, isLast]);
 
-  const canAgain = points >= PACK_OPEN_COST;
-
   return (
     <DialogPrimitive.Root open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-[#171412]/97 backdrop-blur-sm data-[state=open]:animate-fade-in" />
+        <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-ink data-[state=open]:animate-fade-in" />
         <DialogPrimitive.Content
-          className="fixed inset-0 z-50 flex flex-col pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] text-paper outline-none"
+          className="fixed inset-0 z-50 flex flex-col overflow-hidden pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] text-white outline-none transition-colors duration-500"
+          style={{ backgroundColor: stage ? stage.bg : undefined }}
           // 開いたら「めくる」ボタンにフォーカスし、スペース/Enter でめくれるようにする
           onOpenAutoFocus={(e) => {
             e.preventDefault();
@@ -114,114 +115,49 @@ export function RevealOverlay({
             }
           }}
         >
-          <div className="mx-auto flex w-full max-w-5xl items-center justify-between gap-4 px-4 py-4">
-            <div className="min-w-0">
-              <DialogPrimitive.Title className="truncate font-display text-lg">
-                {packName}
-              </DialogPrimitive.Title>
-              <DialogPrimitive.Description className="sr-only">
-                カードを 1 枚ずつめくって結果を確認します
-              </DialogPrimitive.Description>
-              {!summary && (
-                <ol
-                  className="mt-1.5 flex gap-1.5"
-                  aria-label={`${index + 1} / ${cards.length} 枚目`}
-                >
-                  {cards.map((c, i) => (
-                    <li
-                      // biome-ignore lint/suspicious/noArrayIndexKey: 同じカードが複数出るため位置で識別する
-                      key={i}
-                      className={cn(
-                        "h-2 w-6 rounded-full border border-paper/60",
-                        i < index || (i === index && flipped)
-                          ? ""
-                          : "bg-transparent",
-                      )}
-                      style={
-                        i < index || (i === index && flipped)
-                          ? { backgroundColor: RARITY_HEX[c.rarity] }
-                          : undefined
-                      }
-                    />
-                  ))}
-                </ol>
-              )}
-            </div>
-            <div className="flex items-center gap-2">
-              {!summary && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="text-paper hover:bg-paper/10"
-                  onClick={() => setSummary(true)}
-                >
-                  全部めくる
-                </Button>
-              )}
-              <DialogPrimitive.Close asChild>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="text-paper hover:bg-paper/10"
-                  aria-label="閉じる"
-                >
-                  <X />
-                </Button>
-              </DialogPrimitive.Close>
-            </div>
+          <div className="relative z-10 mx-auto flex w-full max-w-5xl items-center justify-between gap-3 px-4 py-2.5">
+            <DialogPrimitive.Title className="min-w-0 flex-1 truncate font-bold text-[15px]">
+              {packName}
+            </DialogPrimitive.Title>
+            <DialogPrimitive.Description className="sr-only">
+              カードを 1 枚ずつめくって結果を確認します
+            </DialogPrimitive.Description>
+            {!summary && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="text-white/80 hover:bg-white/10"
+                onClick={() => setSummary(true)}
+              >
+                まとめて見る
+              </Button>
+            )}
+            <DialogPrimitive.Close asChild>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="-mr-2 text-white hover:bg-white/10"
+                aria-label="閉じる"
+              >
+                <X className="size-5" />
+              </Button>
+            </DialogPrimitive.Close>
           </div>
 
           {!summary && current ? (
-            <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-5 px-4 pb-8">
-              <div className="relative w-[min(64vw,290px,calc((100dvh-250px)*0.68))]">
-                {/* レア度演出 */}
-                {flipped && isShiny(current.rarity) && (
+            <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-5 px-4 pb-6">
+              <div className="relative w-[min(74vw,330px,calc((100dvh-250px)*0.714))]">
+                {stage && (
                   <div
                     aria-hidden
-                    className="pointer-events-none absolute inset-0"
-                  >
-                    <div
-                      className="rays absolute top-1/2 left-1/2 size-[190%] rounded-full opacity-60"
-                      style={{
-                        background: `repeating-conic-gradient(${RARITY_HEX[current.rarity]} 0deg 10deg, transparent 10deg 24deg)`,
-                        maskImage:
-                          "radial-gradient(circle, #000 20%, transparent 68%)",
-                      }}
-                    />
-                    <div
-                      key={`burst-${index}`}
-                      className="burst absolute top-1/2 left-1/2 size-[140%] rounded-full"
-                      style={{
-                        background: `radial-gradient(circle, ${RARITY_HEX[current.rarity]}, transparent 65%)`,
-                      }}
-                    />
-                  </div>
-                )}
-                {flipped && current.rarity === "UR" && (
-                  <div
-                    aria-hidden
-                    key={`confetti-${index}`}
-                    className="pointer-events-none absolute top-1/2 left-1/2"
-                  >
-                    {CONFETTI.map((p) => (
-                      <span
-                        key={`${p.dx}-${p.dy}`}
-                        className={cn(
-                          "confetti-piece absolute size-2.5",
-                          p.shape,
-                        )}
-                        style={
-                          {
-                            backgroundColor: p.color,
-                            animationDelay: p.delay,
-                            "--dx": p.dx,
-                            "--dy": p.dy,
-                            "--rot": p.rot,
-                          } as React.CSSProperties
-                        }
-                      />
-                    ))}
-                  </div>
+                    key={`lines-${index}`}
+                    className="focus-lines pointer-events-none absolute top-1/2 left-1/2 size-[300vmax]"
+                    style={{
+                      background: `repeating-conic-gradient(${stage.line} 0deg 0.5deg, transparent 0.5deg 4deg, ${stage.line} 4deg 4.9deg, transparent 4.9deg 7deg)`,
+                      maskImage:
+                        "radial-gradient(circle, transparent 0 14vmax, #000 60vmax)",
+                    }}
+                  />
                 )}
 
                 <button
@@ -235,18 +171,18 @@ export function RevealOverlay({
                     <div className="flip-face flip-front">
                       <PhotoCard
                         card={current}
-                        size="lg"
+                        strong
                         tilt={flipped}
                         priority
-                        sizes="300px"
-                        badge={
-                          current.isNew ? (
-                            <NewBadge />
-                          ) : (
-                            <CountBadge count={current.owned} />
-                          )
-                        }
-                      />
+                        sizes="330px"
+                      >
+                        {flipped && stage && (
+                          <span
+                            aria-hidden
+                            className="sweep pointer-events-none absolute inset-y-0 left-0 w-1/2 bg-white/50 blur-md"
+                          />
+                        )}
+                      </PhotoCard>
                     </div>
                     <div className="flip-face absolute inset-0">
                       <CardBack />
@@ -255,26 +191,33 @@ export function RevealOverlay({
                 </button>
               </div>
 
-              <div className="h-14 text-center" aria-live="polite">
+              <div className="relative h-13 text-center" aria-live="polite">
                 {flipped && (
                   <div className="animate-rise">
                     <p
                       className={cn(
-                        "font-display text-2xl",
-                        RARITY_TEXT[current.rarity],
-                        current.rarity === "N" && "text-paper/80",
+                        "font-extrabold text-xl leading-tight",
+                        current.rarity === "UR" &&
+                          "holo bg-clip-text text-transparent",
                       )}
+                      style={{
+                        color:
+                          current.rarity === "UR"
+                            ? undefined
+                            : STAGE[current.rarity]?.line,
+                      }}
                     >
                       {RARITY_META[current.rarity].name}
-                      {current.rarity === "UR" && "!!"}
                     </p>
-                    <p className="text-sm text-paper/70">
-                      {current.creatorName
-                        ? `by ${current.creatorName}`
-                        : "作者不明"}
+                    <p className="mt-1 text-sm text-white/75">
+                      {current.credit ??
+                        (current.creatorName
+                          ? `${current.creatorName}さんの写真`
+                          : "作者不明")}
+                      {" ・ "}
                       {current.isNew
-                        ? " ・ はじめて入手"
-                        : ` ・ ${current.owned} 枚目`}
+                        ? "はじめて引いた"
+                        : `${current.owned}枚目`}
                     </p>
                   </div>
                 )}
@@ -282,29 +225,33 @@ export function RevealOverlay({
 
               <Button
                 ref={mainButton}
-                variant="yellow"
+                variant="light"
                 size="lg"
                 onClick={advance}
-                className="min-w-48"
+                className="relative min-w-60"
               >
-                {!flipped ? "めくる" : isLast ? "結果を見る" : "つぎのカード"}
+                {index === 0 && !flipped
+                  ? "めくる"
+                  : isLast
+                    ? "結果を見る"
+                    : "つぎのカード"}
               </Button>
-              <p className="hidden text-xs text-paper/50 sm:block">
-                スペース・Enter・→ キーでもめくれます
+              <p className="relative -mt-2 text-sm text-white/70 tabular-nums">
+                {index + 1} / {cards.length}
               </p>
             </div>
           ) : (
-            <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-10">
-              <div className="mx-auto max-w-4xl">
-                <p className="mb-5 text-center font-display text-3xl">
+            <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-2 pb-8">
+              <div className="mx-auto flex min-h-full max-w-4xl flex-col justify-center">
+                <h2 className="mb-5 text-center font-extrabold text-xl">
                   今回の結果
-                </p>
-                <ul className="grid grid-cols-2 gap-4 text-ink sm:grid-cols-3 md:grid-cols-5">
+                </h2>
+                <ul className="flex flex-wrap justify-center gap-x-3 gap-y-4 text-ink">
                   {cards.map((card, i) => (
                     <li
                       // biome-ignore lint/suspicious/noArrayIndexKey: 同じカードが複数出るため位置で識別する
                       key={i}
-                      className="animate-rise"
+                      className="w-[calc((100%-1.5rem)/3)] max-w-[160px] animate-rise"
                       style={{
                         animationDelay: `${i * 60}ms`,
                         animationFillMode: "backwards",
@@ -312,7 +259,7 @@ export function RevealOverlay({
                     >
                       <PhotoCard
                         card={card}
-                        sizes="(min-width: 768px) 180px, 45vw"
+                        sizes="160px"
                         badge={
                           card.isNew ? (
                             <NewBadge />
@@ -324,32 +271,7 @@ export function RevealOverlay({
                     </li>
                   ))}
                 </ul>
-                <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
-                  <Button size="lg" onClick={onAgain} disabled={!canAgain}>
-                    <RotateCcw />
-                    もう一回（{PACK_OPEN_COST}pt）
-                  </Button>
-                  <Button asChild variant="secondary" size="lg">
-                    <Link href="/collection" onClick={onClose}>
-                      図鑑を見る
-                    </Link>
-                  </Button>
-                </div>
-                <p className="mt-3 text-center text-sm text-paper/70">
-                  残り {points}pt
-                  {!canAgain && (
-                    <>
-                      {" ・ "}
-                      <Link
-                        href="/earn"
-                        onClick={onClose}
-                        className="underline underline-offset-4"
-                      >
-                        ポイントを貯める
-                      </Link>
-                    </>
-                  )}
-                </p>
+                <div className="mt-8">{actions}</div>
               </div>
             </div>
           )}

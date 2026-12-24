@@ -2,7 +2,7 @@
 // 電波が無いときはブラウザのエラー画面の代わりに offline.html を出す。
 // ページや API はキャッシュしない（ポイントやカードは常にサーバーの最新を使う）。
 // offline.html を変えたら CACHE の番号を上げる（上げないと古い画面が残る）。
-const CACHE = "photogacha-offline-v1";
+const CACHE = "photogacha-offline-v2";
 const OFFLINE_URL = "/offline.html";
 
 self.addEventListener("install", (event) => {

@@ -16,20 +16,20 @@ export function EmptyState({
   return (
     <div
       className={cn(
-        "flex flex-col items-center rounded-3xl border-2 border-dashed border-ink/40 bg-card/60 px-6 py-12 text-center",
+        "flex flex-col items-center rounded-2xl bg-card px-6 py-12 text-center",
         className,
       )}
     >
-      <div className="relative mb-4 h-12 w-20">
-        <CapsuleMark
-          className="absolute top-2 left-0 size-9 -rotate-12"
-          top="var(--color-mustard)"
-        />
-        <CapsuleMark className="absolute top-0 right-0 size-10 rotate-12" />
-      </div>
-      <p className="font-display text-lg">{title}</p>
+      <CapsuleMark
+        className="mb-4 size-11"
+        top="var(--color-paper-2)"
+        bottom="var(--color-paper)"
+      />
+      <p className="font-extrabold text-lg">{title}</p>
       {children && (
-        <div className="mt-2 max-w-sm text-sm text-ink-2">{children}</div>
+        <div className="mt-2 max-w-sm text-ink-2 text-sm leading-relaxed">
+          {children}
+        </div>
       )}
       {action && <div className="mt-5">{action}</div>}
     </div>
@@ -46,16 +46,12 @@ export function PageTitle({
   action?: React.ReactNode;
 }) {
   return (
-    <div className="mb-4 flex flex-wrap items-end justify-between gap-4 sm:mb-6">
+    <div className="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-3 sm:mb-6">
       <div>
-        <h1 className="font-display text-3xl leading-tight sm:text-4xl">
+        <h1 className="font-extrabold text-2xl leading-tight sm:text-3xl">
           {title}
         </h1>
-        {lead && (
-          <p className="mt-1 text-sm text-ink-2 sm:mt-1.5 sm:text-base">
-            {lead}
-          </p>
-        )}
+        {lead && <p className="mt-1 text-ink-2 text-sm">{lead}</p>}
       </div>
       {action}
     </div>
@@ -66,10 +62,7 @@ export function Skeleton({ className }: { className?: string }) {
   return (
     <div
       aria-hidden
-      className={cn(
-        "animate-pulse rounded-2xl border-2 border-ink/15 bg-paper-2",
-        className,
-      )}
+      className={cn("animate-pulse rounded-2xl bg-paper-2", className)}
     />
   );
 }

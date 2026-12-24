@@ -6,7 +6,11 @@ import {
   PACK_OPEN_COST,
   PACK_REWARD_DAILY_LIMIT,
 } from "@/lib/constants/points";
-import { RARITY_LIST, type Rarity } from "@/lib/constants/rarity";
+import {
+  compareRarity,
+  RARITY_LIST,
+  type Rarity,
+} from "@/lib/constants/rarity";
 import {
   drawCards,
   effectiveRates,
@@ -164,7 +168,14 @@ export const packRouter = createTRPCRouter({
         cardCount: pack.packImages.length,
         ownedCount: pack.packImages.filter((pi) => ownedIds.has(pi.image.id))
           .length,
-        countByRarity,
+        // 図鑑とガチャの「なかみ」用。引いていないカードの名前や写真は渡さず、レア度だけを伝える
+        cards: pack.packImages
+          .map(({ image }) => ({
+            id: image.id,
+            rarity: image.rarity,
+            owned: ownedIds.has(image.id),
+          }))
+          .sort((a, b) => compareRarity(b.rarity, a.rarity)),
         odds: effectiveRates(
           parseRarityRates(pack.rarityRates),
           Object.keys(countByRarity) as Rarity[],
