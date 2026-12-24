@@ -4,6 +4,15 @@ import path from "node:path";
 import type { Client } from "@libsql/client";
 
 /**
+ * Vercel の確認用ビルド（プルリクエストのプレビュー）なら true。
+ * 確認用でも本番と同じ Turso につながることがあるので、マージ前の変更を当てないようにする。
+ */
+export function isPreviewBuild() {
+  const env = process.env.VERCEL_ENV;
+  return !!env && env !== "production";
+}
+
+/**
  * prisma/migrations の SQL のうち、まだ当てていないものを古い順に当てる。
  * Prisma の migrate deploy は Turso に直接つなげないので自前で行う。
  * 記録には Prisma と同じ _prisma_migrations テーブルを使う。
