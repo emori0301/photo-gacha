@@ -2,8 +2,8 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { type Client, createClient } from "@libsql/client";
-import { afterEach, describe, expect, it } from "vitest";
-import { applyMigrations } from "@/scripts/migrations";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { applyMigrations, isPreviewBuild } from "@/scripts/migrations";
 
 const MIGRATIONS = path.join(__dirname, "..", "prisma", "migrations");
 
@@ -16,6 +16,20 @@ async function schemaOf(client: Client) {
   );
   return rows.map((row) => [row.type, row.name, row.sql]);
 }
+
+describe("isPreviewBuild", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it.each([
+    ["preview", true],
+    ["development", true],
+    ["production", false],
+    ["", false], // 手元で npm run db:migrate:turso を実行したとき
+  ])("VERCEL_ENV=%j なら %s", (env, expected) => {
+    vi.stubEnv("VERCEL_ENV", env);
+    expect(isPreviewBuild()).toBe(expected);
+  });
+});
 
 describe("applyMigrations（Turso 用）", () => {
   let dir: string;
