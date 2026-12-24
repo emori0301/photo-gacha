@@ -1,6 +1,6 @@
 /**
  * 公開先のデータベース（Turso）にテーブルを作る・更新する。
- * Vercel ではデプロイのたびに自動で実行される（vercel.json の buildCommand）。
+ * Vercel ではデプロイのたびに自動で実行される（vercel.json の buildCommand）。確認用のデプロイでは何もしない。
  *   npm run db:migrate:turso
  * 手元の SQLite ファイルには npm run db:migrate を使う。
  */
@@ -8,9 +8,15 @@ import "dotenv/config";
 import path from "node:path";
 import { createClient } from "@libsql/client";
 import { databaseEnv } from "../lib/database-env";
-import { applyMigrations } from "./migrations";
+import { applyMigrations, isPreviewBuild } from "./migrations";
 
 async function main() {
+  if (isPreviewBuild()) {
+    console.log(
+      "確認用のビルドなので、データベースは更新しません（main にマージすると本番のビルドで更新します）",
+    );
+    return;
+  }
   const { url, authToken } = databaseEnv();
   if (!url || url.startsWith("file:")) {
     console.error(

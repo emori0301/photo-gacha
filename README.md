@@ -31,7 +31,7 @@
 5. **もう一度デプロイする** — 「Deployments」タブで最新のものの「…」→「Redeploy」。ビルドの途中でテーブルが作られます。
 6. 表示された `https://<プロジェクト名>.vercel.app` を開けば完成です。スマホで開いて「ホーム画面に追加」すれば、アプリとして使えます。
 
-- 以降は `main` に push するたびに自動で更新されます。データベースの変更（`prisma/migrations`）も、そのときに当たります（`npm run db:migrate:turso`）。
+- 以降は `main` に push するたびに自動で更新されます。データベースの変更（`prisma/migrations`）も、そのときに当たります（`npm run db:migrate:turso`）。プルリクエストの確認用デプロイでは当てません（確認用も本番と同じデータベースにつながることがあるため）。データベースを変えるプルリクエストは、確認用の画面ではうまく動かないことがあるので、手元で確かめてください。
 - `NEXTAUTH_URL` は Vercel では設定しません（開いたアドレスを自動で使います）。
 - サーバーの処理は東京で動きます（`vercel.json` の `regions`）。Turso も東京にすると速くなります。
 - 無料の範囲: Vercel の Hobby プランは個人・趣味での利用に限られます。写真は 1GB まで（縮めてから保存するので数千枚）、データは 5GB まで。上限を超えると止まりますが、勝手に有料にはなりません。
@@ -54,7 +54,7 @@ npm run dev            # http://localhost:3000
 | `npm run typecheck` | TypeScript |
 | `npm test` | 抽選ロジック・API のテスト（Vitest、一時 DB を使用） |
 | `npm run test:e2e` | ブラウザでの通しテスト（Playwright、要 `npm run build`） |
-| `npm run db:migrate:turso` | 公開先のデータベース（Turso）にテーブルを作る・更新する（Vercel ではビルド時に自動で実行） |
+| `npm run db:migrate:turso` | 公開先のデータベース（Turso）にテーブルを作る・更新する（Vercel では本番のビルド時に自動で実行） |
 | `npm run user:set-password -- <email> <password>` | 管理者がパスワードを設定する |
 | `npm run icons` | アプリのアイコン（ホーム画面・ファビコン）を作り直す |
 
