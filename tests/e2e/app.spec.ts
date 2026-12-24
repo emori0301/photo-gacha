@@ -17,7 +17,9 @@ async function register(page: Page, name: string) {
   await page.getByLabel("メールアドレス").fill(email);
   await page.getByLabel("パスワード").fill("password123");
   await page.getByRole("button", { name: "登録してはじめる" }).click();
-  await expect(page.getByRole("heading", { name: "ガチャ" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "ガチャ", exact: true }),
+  ).toBeVisible();
   return email;
 }
 
@@ -50,10 +52,18 @@ async function uploadCard(
     .getByRole("radiogroup", { name: "レア度" })
     .getByRole("radio", { name: rarity, exact: true })
     .click();
-  await page.getByRole("button", { name: "カードにする" }).click();
-  await expect(page.getByText("カードにしました").first()).toBeVisible();
-  // 前のカードのトーストが残っていると上の確認はすぐ通るので、送信が終わってフォームが空になるまで待つ
-  await expect(page.getByLabel("タイトル")).toHaveValue("");
+  await page.getByRole("button", { name: "1枚をカードにする" }).click();
+  await expect(page.getByText("1枚をカードにしました").first()).toBeVisible();
+  // 前のカードのトーストが残っていると上の確認はすぐ通るので、送信が終わって選び直せるようになるまで待つ
+  await expect(page.getByText("写真を選ぶ", { exact: true })).toBeVisible();
+}
+
+async function logout(page: Page) {
+  await page.getByRole("button", { name: "アカウント" }).click();
+  await page.getByRole("button", { name: "ログアウト" }).click();
+  await expect(
+    page.getByRole("heading", { name: "おかえりなさい" }),
+  ).toBeVisible();
 }
 
 test("登録 → カード作成 → パック作成 → ガチャ → 図鑑", async ({
@@ -70,13 +80,13 @@ test("登録 → カード作成 → パック作成 → ガチャ → 図鑑", 
   await expectNoHorizontalOverflow(page);
   const packName = `パック-${info.project.name}`;
 
-  // 工房でカードを作る
-  await page.getByRole("link", { name: "工房" }).first().click();
+  // カードを作る
+  await page.getByRole("link", { name: "つくる" }).first().click();
   await uploadCard(page, "赤い夕日", "UR", "#e0402a");
   await uploadCard(page, "青い海", "N", "#2f6fd0");
   await uploadCard(page, "緑の森", "R", "#2c9a66");
   await expect(
-    page.getByRole("heading", { name: /あなたのカード/ }),
+    page.getByRole("heading", { name: /作ったカード/ }),
   ).toContainText("3");
   await expectNoHorizontalOverflow(page);
 
@@ -92,9 +102,11 @@ test("登録 → カード作成 → パック作成 → ガチャ → 図鑑", 
   await page.screenshot({
     path: `test-results/${info.project.name}-pack-editor.png`,
   });
-  await dialog.getByRole("button", { name: "表示中を全部入れる" }).click();
+  await dialog.getByRole("button", { name: "全部入れる" }).click();
   await dialog.getByRole("button", { name: "パックを作る" }).click();
-  await expect(page.getByText("パックを作りました").first()).toBeVisible();
+  const created = page.getByRole("dialog", { name: "パックを作りました" });
+  await expect(created).toBeVisible();
+  await created.getByRole("button", { name: "閉じる" }).click();
   await expect(page.getByText(packName)).toBeVisible();
   await expectNoHorizontalOverflow(page);
 
@@ -127,20 +139,18 @@ test("登録 → カード作成 → パック作成 → ガチャ → 図鑑", 
   await page.screenshot({
     path: `test-results/${info.project.name}-reveal-front.png`,
   });
-  await reveal.getByRole("button", { name: "全部めくる" }).click();
+  await reveal.getByRole("button", { name: "まとめて見る" }).click();
   await expect(reveal.getByText("今回の結果")).toBeVisible();
   await page.waitForTimeout(600);
   await page.screenshot({
     path: `test-results/${info.project.name}-result.png`,
   });
-  await expect(
-    page.getByRole("link", { name: "ポイントを貯める" }).first(),
-  ).toContainText("13");
+  await expect(reveal.getByText("のこり 13pt")).toBeVisible();
 
   // もう一回
   await reveal.getByRole("button", { name: /もう一回/ }).click();
   await page.getByRole("button", { name: "カプセルを開ける" }).click();
-  // 開いた直後のスペースは「全部めくる」ではなく 1 枚目をめくる
+  // 開いた直後のスペースは「まとめて見る」ではなく 1 枚目をめくる
   await expect(
     page
       .getByRole("dialog")
@@ -150,15 +160,15 @@ test("登録 → カード作成 → パック作成 → ガチャ → 図鑑", 
   await expect(
     page.getByRole("dialog").getByRole("button", { name: "つぎのカード" }),
   ).toBeVisible();
+  // 2 枚目からは自動でめくれる（1 枚につき 1 回の操作で進む）
   await page.keyboard.press("ArrowRight");
+  await expect(page.getByRole("dialog").getByText("2 / 5")).toBeVisible();
   await expect(
-    page
-      .getByRole("dialog")
-      .getByRole("button", { name: "めくる", exact: true }),
+    page.getByRole("dialog").getByRole("button", { name: "つぎのカード" }),
   ).toBeVisible();
   await page
     .getByRole("dialog")
-    .getByRole("button", { name: "全部めくる" })
+    .getByRole("button", { name: "まとめて見る" })
     .click();
   await page
     .getByRole("dialog")
@@ -167,7 +177,10 @@ test("登録 → カード作成 → パック作成 → ガチャ → 図鑑", 
 
   // 図鑑
   await expect(page.getByRole("heading", { name: "図鑑" })).toBeVisible();
-  await expect(page.getByText("これまでに")).toContainText("10");
+  await expect(page.getByText("これまでに")).toContainText("10枚");
+  // まだ引いていないカードも含めて、パックの 3 枚分の場所が並ぶ
+  const album = page.getByRole("region", { name: packName });
+  await expect(album.getByRole("listitem")).toHaveCount(3);
   await expectNoHorizontalOverflow(page);
   await page.screenshot({
     path: `test-results/${info.project.name}-collection.png`,
@@ -206,10 +219,7 @@ test("登録 → カード作成 → パック作成 → ガチャ → 図鑑", 
 
 test("ログイン・ログアウト・エラー表示", async ({ page }) => {
   const email = await register(page, "someone");
-  await page.getByRole("button", { name: "ログアウト" }).click();
-  await expect(
-    page.getByRole("heading", { name: "おかえりなさい" }),
-  ).toBeVisible();
+  await logout(page);
 
   await page.getByLabel("メールアドレス").fill(email);
   await page.getByLabel("パスワード").fill("wrongpassword");
@@ -220,10 +230,12 @@ test("ログイン・ログアウト・エラー表示", async ({ page }) => {
 
   await page.getByLabel("パスワード").fill("password123");
   await page.getByRole("button", { name: "ログイン" }).click();
-  await expect(page.getByRole("heading", { name: "ガチャ" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "ガチャ", exact: true }),
+  ).toBeVisible();
 
   // 同じメールで再登録はできない
-  await page.getByRole("button", { name: "ログアウト" }).click();
+  await logout(page);
   await page.getByRole("radio", { name: "はじめる" }).click();
   await page.getByLabel("ニックネーム").fill("dup");
   await page.getByLabel("メールアドレス").fill(email);
@@ -239,7 +251,7 @@ test("大きな写真は送る前に縮めてからカードにする", async ({
   request,
 }) => {
   await register(page, "bigphoto");
-  await page.getByRole("link", { name: "工房" }).first().click();
+  await page.getByRole("link", { name: "つくる" }).first().click();
   // サーバーの上限（4MB）を超える、スマホの写真くらいの大きさ
   const big = await sharp({
     create: {
@@ -277,18 +289,14 @@ test("空白の無い長いタイトルでもダイアログからはみ出さ�
   page,
 }) => {
   await register(page, "longname");
-  await page.getByRole("link", { name: "工房" }).first().click();
+  await page.getByRole("link", { name: "つくる" }).first().click();
   const title = "PXL_20250921_093012345_MP_PORTRAIT_ORIGI";
   await uploadCard(page, title, "N", "#8c867e");
-  await page.getByRole("button", { name: "編集" }).first().click();
+  await page.getByRole("button", { name: `${title}を編集` }).click();
   const heading = page.getByRole("dialog").getByRole("heading");
   await expect(heading).toBeVisible();
-  await page
-    .getByRole("dialog")
-    .getByRole("button", { name: "やめる" })
-    .click();
-  await page.getByRole("button", { name: `${title} を削除` }).click();
-  const confirm = page.getByRole("dialog");
+  await page.getByRole("dialog").getByRole("button", { name: "削除" }).click();
+  const confirm = page.getByRole("dialog", { name: /を削除しますか/ });
   const fits = await confirm.evaluate((el) => {
     const t = el.querySelector("h2") as HTMLElement;
     return (
@@ -301,12 +309,146 @@ test("空白の無い長いタイトルでもダイアログからはみ出さ�
 
 test("ログイン画面の見た目", async ({ page }, info) => {
   await page.goto("/");
+  // 初めての人には登録を先に見せる
   await expect(
-    page.getByRole("heading", { name: "おかえりなさい" }),
+    page.getByRole("heading", { name: "アカウントを作る" }),
   ).toBeVisible();
+  await expectNoHorizontalOverflow(page);
   await page.screenshot({
     path: `test-results/${info.project.name}-login.png`,
   });
+});
+
+test("登録する前に、見本のガチャを回せる", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "ためしに回す" }).click();
+  await page.getByRole("button", { name: "カプセルを開ける" }).click();
+  const reveal = page.getByRole("dialog", { name: "見本のガチャ" });
+  await reveal.getByRole("button", { name: "めくる", exact: true }).click();
+  await expect(reveal.getByText("ノーマル")).toBeVisible();
+  await reveal.getByRole("button", { name: "まとめて見る" }).click();
+  await reveal.getByRole("button", { name: "登録してはじめる" }).click();
+  await expect(reveal).toBeHidden();
+  await expect(page.getByLabel("ニックネーム")).toBeInViewport();
+});
+
+test("写真をまとめてカードにして、そのままパックを作り、リンクで友だちに渡せる", async ({
+  page,
+  browser,
+}, info) => {
+  await register(page, "maker");
+  await page.getByRole("link", { name: "つくる" }).first().click();
+  const colors = ["#e0402a", "#2f6fd0", "#2c9a66", "#d99a0b"];
+  const files = await Promise.all(
+    colors.map(async (color, i) => ({
+      name: `まとめ${i + 1}.png`,
+      mimeType: "image/png",
+      buffer: await png(color),
+    })),
+  );
+  await page.locator('input[type="file"]').first().setInputFiles(files);
+  await expect(page.getByLabel("タイトル")).toHaveCount(4);
+  await page.getByRole("button", { name: "まとめ4を外す" }).click();
+  await page.getByRole("button", { name: "レア度をおまかせ" }).click();
+  await expectNoHorizontalOverflow(page);
+  await page.getByRole("button", { name: "3枚をカードにする" }).click();
+  await page.getByRole("button", { name: "この3枚でパックを作る" }).click();
+
+  const editor = page.getByRole("dialog", { name: "新しいパック" });
+  await expect(editor.getByText("3枚中 3枚")).toBeVisible();
+  const packName = `まとめパック-${info.project.name}`;
+  await editor.getByLabel("パック名").fill(packName);
+  await editor
+    .getByLabel("説明（任意）")
+    .fill("とても長い説明でも、一覧の画面が横にはみ出さないことを確かめる文章");
+  await editor.getByRole("button", { name: /レア多め/ }).click();
+  await editor.getByRole("button", { name: "パックを作る" }).click();
+  const created = page.getByRole("dialog", { name: "パックを作りました" });
+  const href = await created
+    .getByRole("link", { name: "自分で引いてみる" })
+    .getAttribute("href");
+  await created.getByRole("button", { name: "閉じる" }).click();
+  await expectNoHorizontalOverflow(page);
+
+  // リンクを開いた友だちは、登録するとそのパックが選ばれている
+  const friend = await browser.newContext({
+    baseURL: info.project.use.baseURL,
+    viewport: info.project.use.viewport,
+  });
+  const guest = await friend.newPage();
+  await guest.goto(href as string);
+  await expect(
+    guest.getByText("友だちからガチャが届いています").filter({ visible: true }),
+  ).toBeVisible();
+  await guest.getByLabel("ニックネーム").fill("friend");
+  await guest
+    .getByLabel("メールアドレス")
+    .fill(`friend-${Date.now()}-${info.project.name}@example.com`);
+  await guest.getByLabel("パスワード").fill("password123");
+  await guest.getByRole("button", { name: "登録してはじめる" }).click();
+  await expect(
+    guest.getByRole("button", { name: new RegExp(packName) }),
+  ).toHaveAttribute("aria-pressed", "true");
+  // 背の低いスマホでも、回すボタンは下のメニューに隠れない
+  await guest.setViewportSize({ width: 375, height: 553 });
+  const turnBox = await guest
+    .getByRole("button", { name: "5pt で回す" })
+    .boundingBox();
+  const navBox = await guest
+    .getByRole("navigation")
+    .filter({ visible: true })
+    .boundingBox();
+  if (!turnBox || !navBox) throw new Error("ボタンかメニューがありません");
+  expect(turnBox.y + turnBox.height).toBeLessThanOrEqual(navBox.y);
+  await friend.close();
+});
+
+test("途中で失敗した写真だけが残り、もう一度送れる", async ({ page }) => {
+  await register(page, "retry");
+  await page.getByRole("link", { name: "つくる" }).first().click();
+  // 2 枚目の送信だけ失敗させる
+  let calls = 0;
+  await page.route("**/api/upload", async (route) => {
+    calls++;
+    if (calls === 2) {
+      await route.fulfill({
+        status: 500,
+        json: { error: "保存に失敗しました" },
+      });
+    } else {
+      await route.continue();
+    }
+  });
+  await page
+    .locator('input[type="file"]')
+    .first()
+    .setInputFiles([
+      {
+        name: "成功1.png",
+        mimeType: "image/png",
+        buffer: await png("#e0402a"),
+      },
+      {
+        name: "失敗.png",
+        mimeType: "image/png",
+        buffer: await png("#2f6fd0"),
+      },
+      {
+        name: "成功2.png",
+        mimeType: "image/png",
+        buffer: await png("#2c9a66"),
+      },
+    ]);
+  await page.getByRole("button", { name: "3枚をカードにする" }).click();
+  await expect(page.getByText("2枚をカードにしました")).toBeVisible();
+  await expect(page.getByLabel("タイトル")).toHaveValue("失敗");
+  await expect(page.getByRole("alert").first()).toContainText(
+    "保存に失敗しました",
+  );
+  await page.getByRole("button", { name: "1枚をカードにする" }).click();
+  await expect(
+    page.getByRole("heading", { name: /作ったカード/ }),
+  ).toContainText("3");
 });
 
 test("アップロード API は未ログインと非画像を拒否する", async ({ request }) => {
@@ -356,7 +498,7 @@ test("ホーム画面に追加できる（マニフェスト・アイコン・�
   // つながったら元の画面に戻る
   await context.setOffline(false);
   await expect(
-    page.getByRole("heading", { name: "おかえりなさい" }),
+    page.getByRole("heading", { name: "アカウントを作る" }),
   ).toBeVisible();
 });
 

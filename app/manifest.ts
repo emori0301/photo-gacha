@@ -15,8 +15,8 @@ export default function manifest(): MetadataRoute.Manifest {
     start_url: "/",
     scope: "/",
     display: "standalone",
-    background_color: "#f4efe6",
-    theme_color: "#f4efe6",
+    background_color: "#eff1f2",
+    theme_color: "#eff1f2",
     categories: ["entertainment", "photo"],
     icons: [
       {
@@ -41,7 +41,7 @@ export default function manifest(): MetadataRoute.Manifest {
     // Android でアイコンを長押ししたときのメニュー
     shortcuts: [
       { name: "図鑑", url: "/collection" },
-      { name: "工房", url: "/studio" },
+      { name: "つくる", url: "/studio" },
       { name: "ポイント", url: "/earn" },
     ],
   };

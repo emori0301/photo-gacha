@@ -1,17 +1,20 @@
 "use client";
 
-import { Gift } from "lucide-react";
+import { ChevronRight } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { PageTitle } from "@/components/common/empty-state";
 import { Button } from "@/components/ui/button";
+import { useDailyBonus } from "@/hooks/use-daily-bonus";
 import {
   DAILY_BONUS,
+  IMAGE_REWARD_DAILY_LIMIT,
   IMAGE_UPLOAD_REWARD,
   PACK_CREATE_REWARD,
   PACK_OPEN_COST,
+  PACK_REWARD_DAILY_LIMIT,
   TAP_COOLDOWN_MS,
-  TAP_DAILY_LIMIT,
   TAP_REWARD,
   TAP_TARGET,
 } from "@/lib/constants/points";
@@ -84,7 +87,7 @@ function ShutterGame() {
   const progress = count / TAP_TARGET;
 
   return (
-    <section className="relative overflow-hidden rounded-3xl border-2 border-ink bg-card p-6 shadow-hard">
+    <section className="relative overflow-hidden rounded-2xl bg-card p-5">
       {flash > 0 && (
         <div
           key={flash}
@@ -92,13 +95,19 @@ function ShutterGame() {
           className="flash pointer-events-none absolute inset-0 z-10 bg-white"
         />
       )}
-      <h2 className="font-display text-xl">シャッター連打</h2>
-      <p className="mt-1 text-sm text-ink-2">
-        {TAP_TARGET} 回切るごとに +{TAP_REWARD}pt（1 日 {TAP_DAILY_LIMIT}{" "}
-        回まで）。スペースキーでも押せます。
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 className="font-extrabold text-lg">シャッター連打</h2>
+        {left !== undefined && (
+          <p className="text-ink-2 text-sm tabular-nums">
+            {exhausted ? "今日はここまで" : `今日はあと${left}回`}
+          </p>
+        )}
+      </div>
+      <p className="mt-0.5 text-ink-2 text-sm">
+        {TAP_TARGET}回切るごとに +{TAP_REWARD}pt。連打でどうぞ。
       </p>
 
-      <div className="relative mx-auto mt-6 grid size-56 place-items-center">
+      <div className="relative mx-auto mt-5 grid size-56 place-items-center">
         <svg
           viewBox="0 0 200 200"
           className="absolute inset-0 -rotate-90"
@@ -110,7 +119,7 @@ function ShutterGame() {
             r="92"
             fill="none"
             stroke="var(--color-paper-2)"
-            strokeWidth="10"
+            strokeWidth="8"
           />
           <circle
             cx="100"
@@ -118,8 +127,7 @@ function ShutterGame() {
             r="92"
             fill="none"
             stroke="var(--color-red)"
-            strokeWidth="10"
-            strokeLinecap="round"
+            strokeWidth="8"
             strokeDasharray={RING}
             strokeDashoffset={RING * (1 - progress)}
             className="transition-[stroke-dashoffset] duration-150"
@@ -129,7 +137,7 @@ function ShutterGame() {
           type="button"
           onClick={tap}
           aria-label={`シャッターを切る（${count} / ${TAP_TARGET}）`}
-          className="relative size-44 touch-manipulation overflow-hidden rounded-full border-[3px] border-ink bg-ink shadow-hard transition-transform active:scale-95"
+          className="relative size-44 touch-manipulation overflow-hidden rounded-full bg-ink transition-transform active:scale-95"
         >
           <svg
             key={snap}
@@ -145,15 +153,15 @@ function ShutterGame() {
                 key={deg}
                 d="M0 -46 L40 -23 L8 -6 Z"
                 transform={`rotate(${deg})`}
-                fill={deg % 120 === 0 ? "#3a3430" : "#2b2622"}
-                stroke="#554d46"
+                fill={deg % 120 === 0 ? "#34393e" : "#272b2f"}
+                stroke="#4b5157"
                 strokeWidth="1"
               />
             ))}
-            <circle r="13" fill="#1a1715" stroke="#6d645b" strokeWidth="1.5" />
+            <circle r="13" fill="#121416" stroke="#646a70" strokeWidth="1.5" />
             <circle cx="-4" cy="-5" r="4" fill="#fff" opacity=".35" />
           </svg>
-          <span className="absolute inset-x-0 bottom-7 font-mono text-lg font-medium text-paper tabular-nums">
+          <span className="absolute inset-x-0 bottom-7 font-bold text-lg text-white tabular-nums">
             {developing ? "現像中…" : `${count}/${TAP_TARGET}`}
           </span>
         </button>
@@ -161,116 +169,113 @@ function ShutterGame() {
           <span
             key={id}
             aria-hidden="true"
-            className="pointer-events-none absolute top-6 animate-float-up font-display text-2xl text-red"
+            className="pointer-events-none absolute top-6 animate-float-up font-extrabold text-2xl text-red"
           >
             +{TAP_REWARD}pt
           </span>
         ))}
       </div>
-      <p className="mt-4 text-center text-sm text-ink-2" aria-live="polite">
-        今回 <b className="font-mono text-ink">+{earned}pt</b>
-        {left !== undefined && (
-          <>
-            {" ・ "}
-            {exhausted ? "今日はここまで。また明日" : `今日はあと ${left} 回`}
-          </>
-        )}
+      <p className="mt-4 text-center text-ink-2 text-sm" aria-live="polite">
+        今回 <b className="text-ink tabular-nums">+{earned}pt</b>
+        {exhausted && " ・ つづきはまた明日"}
       </p>
     </section>
   );
 }
 
 function DailyBonus() {
-  const utils = trpc.useUtils();
-  const me = trpc.user.me.useQuery(undefined, { refetchOnWindowFocus: true });
-  const nextAt = me.data?.nextDailyBonusAt;
-  // 画面を開いたまま日付が変わったら、ボーナスと上限を取り直す
-  useEffect(() => {
-    if (!nextAt) return;
-    const ms = new Date(nextAt).getTime() - Date.now() + 1000;
-    if (ms > 24 * 60 * 60 * 1000) return;
-    const t = setTimeout(() => void me.refetch(), Math.max(0, ms));
-    return () => clearTimeout(t);
-  }, [nextAt, me.refetch]);
-  const claim = trpc.user.claimDailyBonus.useMutation({
-    onSuccess: (res) => {
-      utils.user.me.setData(undefined, (old) =>
-        old ? { ...old, points: res.points, dailyBonusAvailable: false } : old,
-      );
-      void utils.user.me.invalidate();
-      toast.success(`ログインボーナス +${res.reward}pt`);
-    },
-    onError: (error) => {
-      toast.error(errorMessage(error, "受け取れませんでした"));
-      void utils.user.me.invalidate();
-    },
-  });
-  const available = me.data?.dailyBonusAvailable ?? false;
-
+  const bonus = useDailyBonus();
   return (
-    <section
-      className={cn(
-        "flex flex-col justify-between gap-4 rounded-3xl border-2 border-ink p-6 shadow-hard",
-        available ? "bg-mustard" : "bg-card",
-      )}
-    >
+    <section className="flex items-center justify-between gap-4 rounded-2xl bg-card p-5">
       <div>
-        <div className="flex items-center gap-2">
-          <Gift className="size-5" />
-          <h2 className="font-display text-xl">今日のボーナス</h2>
-        </div>
-        <p className="mt-1 text-sm text-ink/75">
-          1 日 1 回 +{DAILY_BONUS}pt。日付は日本時間の 0 時に変わります。
+        <h2 className="font-extrabold text-lg">今日のボーナス</h2>
+        <p className="mt-0.5 text-ink-2 text-sm">
+          1日1回 +{DAILY_BONUS}pt。夜0時に復活
         </p>
       </div>
       <Button
-        variant={available ? "primary" : "secondary"}
-        size="lg"
-        disabled={!available || claim.isPending || me.isLoading}
-        onClick={() => claim.mutate()}
+        variant={bonus.available ? "primary" : "secondary"}
+        disabled={!bonus.available || bonus.pending || bonus.loading}
+        onClick={bonus.claim}
       >
-        {me.isLoading
+        {bonus.loading
           ? "確認中…"
-          : available
-            ? `+${DAILY_BONUS}pt 受け取る`
-            : "受け取り済み・また明日"}
+          : bonus.available
+            ? "受け取る"
+            : "受け取り済み"}
       </Button>
     </section>
   );
 }
 
+function MakeRow({
+  href,
+  label,
+  note,
+  points,
+}: {
+  href: string;
+  label: string;
+  note: string;
+  points: number;
+}) {
+  return (
+    <li>
+      <Link
+        href={href}
+        className="flex items-center gap-3 rounded-xl px-2 py-3 transition-colors hover:bg-paper"
+      >
+        <span className="min-w-0 flex-1">
+          <span className="block font-bold">{label}</span>
+          <span className="block text-ink-2 text-sm">{note}</span>
+        </span>
+        <span className="font-bold tabular-nums">+{points}pt</span>
+        <ChevronRight className="size-4 text-ink-3" aria-hidden />
+      </Link>
+    </li>
+  );
+}
+
 export function EarnView() {
+  const me = trpc.user.me.useQuery();
+  const pulls = Math.floor((me.data?.points ?? 0) / PACK_OPEN_COST);
   return (
     <>
       <PageTitle
         title="ポイント"
-        lead="ガチャを回すためのポイントを貯めよう。"
+        lead={
+          me.data
+            ? pulls > 0
+              ? `いま${me.data.points}pt。ガチャを${pulls}回まわせます。`
+              : `いま${me.data.points}pt。あと${PACK_OPEN_COST - me.data.points}ptで1回まわせます。`
+            : `ガチャは1回${PACK_OPEN_COST}ptです。`
+        }
       />
-      <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
-        <ShutterGame />
-        <div className="flex flex-col gap-6">
-          <DailyBonus />
-          <section className="rounded-3xl border-2 border-dashed border-ink/40 p-6">
-            <h2 className="font-display text-lg">ポイントのしくみ</h2>
-            <dl className="mt-3 grid grid-cols-[1fr_auto] gap-y-2 text-sm">
-              <dt>ガチャを 1 回まわす</dt>
-              <dd className="font-mono font-bold text-red-deep">
-                −{PACK_OPEN_COST}pt
-              </dd>
-              <dt>写真をカードにする</dt>
-              <dd className="font-mono font-bold">+{IMAGE_UPLOAD_REWARD}pt</dd>
-              <dt>パックを作る</dt>
-              <dd className="font-mono font-bold">+{PACK_CREATE_REWARD}pt</dd>
-              <dt>ログインボーナス（1 日 1 回）</dt>
-              <dd className="font-mono font-bold">+{DAILY_BONUS}pt</dd>
-              <dt>シャッター {TAP_TARGET} 回</dt>
-              <dd className="font-mono font-bold">+{TAP_REWARD}pt</dd>
-            </dl>
-            <p className="mt-3 text-xs text-ink-2">
-              カードやパックを削除すると、作成時のボーナスは返却されます。
-            </p>
-          </section>
+      <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-2">
+        <DailyBonus />
+        <div className="lg:row-span-2">
+          <ShutterGame />
         </div>
+        <section className="rounded-2xl bg-card p-5 pb-4">
+          <h2 className="mb-1 font-extrabold text-lg">つくってためる</h2>
+          <ul className="-mx-2 divide-y divide-line">
+            <MakeRow
+              href="/studio"
+              label="写真をカードにする"
+              note={`1日${IMAGE_REWARD_DAILY_LIMIT}枚分まで`}
+              points={IMAGE_UPLOAD_REWARD}
+            />
+            <MakeRow
+              href="/studio?tab=packs"
+              label="パックを作る"
+              note={`1日${PACK_REWARD_DAILY_LIMIT}回まで`}
+              points={PACK_CREATE_REWARD}
+            />
+          </ul>
+          <p className="mt-2 text-ink-2 text-xs">
+            カードやパックを削除すると、作ったときのポイントは戻します。
+          </p>
+        </section>
       </div>
     </>
   );

@@ -1,33 +1,14 @@
 import type { Metadata, Viewport } from "next";
-import {
-  Dela_Gothic_One,
-  DM_Mono,
-  Zen_Kaku_Gothic_New,
-} from "next/font/google";
+import { LINE_Seed_JP } from "next/font/google";
 import { Providers } from "@/components/providers";
 import "./globals.css";
 
-const display = Dela_Gothic_One({
-  weight: "400",
+const seed = LINE_Seed_JP({
+  weight: ["400", "700", "800"],
   subsets: ["latin"],
-  variable: "--font-dela",
+  variable: "--font-seed",
   display: "swap",
   preload: false,
-});
-
-const body = Zen_Kaku_Gothic_New({
-  weight: ["400", "500", "700"],
-  subsets: ["latin"],
-  variable: "--font-zen",
-  display: "swap",
-  preload: false,
-});
-
-const mono = DM_Mono({
-  weight: ["400", "500"],
-  subsets: ["latin"],
-  variable: "--font-dmmono",
-  display: "swap",
 });
 
 export const metadata: Metadata = {
@@ -46,7 +27,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#f4efe6",
+  themeColor: "#eff1f2",
   // ホーム画面から開いたとき、画面の端（ホームバーの裏）まで使う。重ならない余白は env(safe-area-inset-*) で取る
   viewportFit: "cover",
 };
@@ -55,10 +36,7 @@ export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html
-      lang="ja"
-      className={`${display.variable} ${body.variable} ${mono.variable}`}
-    >
+    <html lang="ja" className={seed.variable}>
       <body className="antialiased">
         <Providers>{children}</Providers>
       </body>

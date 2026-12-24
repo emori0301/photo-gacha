@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useState } from "react";
 import { toast } from "sonner";
+import { PhotoCard } from "@/components/cards/photo-card";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -20,14 +21,20 @@ export type EditablePhoto = {
   name: string;
   description: string | null;
   rarity: Rarity;
+  imageUrl: string;
+  bonusGranted: number;
+  /** 削除できない理由（削除できるなら null） */
+  locked: string | null;
 };
 
 export function PhotoEditDialog({
   photo,
   onOpenChange,
+  onDelete,
 }: {
   photo: EditablePhoto | null;
   onOpenChange: (open: boolean) => void;
+  onDelete: (photo: EditablePhoto) => void;
 }) {
   const id = useId();
   const utils = trpc.useUtils();
@@ -62,40 +69,63 @@ export function PhotoEditDialog({
   return (
     <Dialog open={!!photo} onOpenChange={onOpenChange}>
       {photo && (
-        <DialogContent title="カードを編集">
+        <DialogContent title="カードを編集" className="max-w-2xl">
           <form onSubmit={save} className="flex min-h-0 flex-1 flex-col">
-            <DialogBody className="space-y-4">
-              <Field
-                label="タイトル"
-                htmlFor={`${id}-name`}
-                counter={{ value: name.length, max: 40 }}
-              >
-                <Input
-                  id={`${id}-name`}
-                  value={name}
-                  maxLength={40}
-                  onChange={(e) => setName(e.target.value)}
-                  required
+            <DialogBody className="grid gap-5 sm:grid-cols-[180px_1fr]">
+              <div className="mx-auto w-36 sm:w-full">
+                <PhotoCard
+                  card={{
+                    name: name || "タイトルなし",
+                    imageUrl: photo.imageUrl,
+                    rarity,
+                  }}
+                  sizes="180px"
                 />
-              </Field>
-              <Field
-                label="ひとこと（任意）"
-                htmlFor={`${id}-desc`}
-                counter={{ value: description.length, max: 200 }}
-              >
-                <Textarea
-                  id={`${id}-desc`}
-                  value={description}
-                  maxLength={200}
-                  rows={3}
-                  onChange={(e) => setDescription(e.target.value)}
-                />
-              </Field>
-              <Field label="レア度">
-                <RarityPicker value={rarity} onChange={setRarity} />
-              </Field>
+              </div>
+              <div className="min-w-0 space-y-4">
+                <Field
+                  label="タイトル"
+                  htmlFor={`${id}-name`}
+                  counter={{ value: name.length, max: 40 }}
+                >
+                  <Input
+                    id={`${id}-name`}
+                    value={name}
+                    maxLength={40}
+                    onChange={(e) => setName(e.target.value)}
+                    required
+                  />
+                </Field>
+                <Field label="レア度">
+                  <RarityPicker value={rarity} onChange={setRarity} />
+                </Field>
+                <Field
+                  label="ひとこと（任意）"
+                  htmlFor={`${id}-desc`}
+                  counter={{ value: description.length, max: 200 }}
+                >
+                  <Textarea
+                    id={`${id}-desc`}
+                    value={description}
+                    maxLength={200}
+                    rows={3}
+                    onChange={(e) => setDescription(e.target.value)}
+                  />
+                </Field>
+                {photo.locked && (
+                  <p className="text-ink-2 text-xs">{photo.locked}</p>
+                )}
+              </div>
             </DialogBody>
             <DialogFooter>
+              <Button
+                variant="danger"
+                className="mr-auto -ml-3 px-3"
+                disabled={!!photo.locked}
+                onClick={() => onDelete(photo)}
+              >
+                削除
+              </Button>
               <DialogClose asChild>
                 <Button variant="ghost">やめる</Button>
               </DialogClose>

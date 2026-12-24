@@ -1,11 +1,10 @@
 "use client";
 
-import { Check, ChevronDown } from "lucide-react";
 import Image from "next/image";
-import { RarityTag } from "@/components/cards/rarity";
+import { useEffect, useRef } from "react";
 import { CapsuleMark } from "@/components/shell/logo";
-import { RARITY_LIST, type Rarity } from "@/lib/constants/rarity";
-import { cn, formatPercent } from "@/lib/utils";
+import type { Rarity } from "@/lib/constants/rarity";
+import { cn } from "@/lib/utils";
 
 export type PackSummary = {
   id: string;
@@ -14,12 +13,21 @@ export type PackSummary = {
   thumbnailUrl: string | null;
   cardCount: number;
   ownedCount: number;
-  countByRarity: Partial<Record<Rarity, number>>;
+  cards: { id: string; rarity: Rarity; owned: boolean }[];
   odds: Partial<Record<Rarity, number>>;
   isMine: boolean;
   creatorName: string | null;
 };
 
+export function packAuthor(pack: {
+  isMine: boolean;
+  creatorName: string | null;
+}) {
+  if (pack.isMine) return "自分のパック";
+  return pack.creatorName ? `${pack.creatorName}さん` : "作者不明";
+}
+
+/** 台を選ぶ列。スマホでは台の上に横並び、PC では台の横に縦並びにする */
 export function PackPicker({
   packs,
   selectedId,
@@ -31,107 +39,91 @@ export function PackPicker({
   onSelect: (id: string) => void;
   disabled?: boolean;
 }) {
+  const list = useRef<HTMLUListElement>(null);
+
+  // 前回のパックやリンクで開いたパックが列の外にあるときは、見える位置まで送る
+  useEffect(() => {
+    if (!selectedId || !list.current) return;
+    const el = list.current.querySelector<HTMLElement>('[data-active="true"]');
+    if (!el) return;
+    const { offsetLeft, offsetWidth } = el;
+    const view = list.current;
+    if (
+      offsetLeft < view.scrollLeft ||
+      offsetLeft + offsetWidth > view.scrollLeft + view.clientWidth
+    ) {
+      view.scrollTo({
+        left: offsetLeft - (view.clientWidth - offsetWidth) / 2,
+        behavior: "smooth",
+      });
+    }
+  }, [selectedId]);
+
   return (
-    <ul aria-label="パック一覧" className="space-y-3">
+    <ul
+      ref={list}
+      aria-label="パック一覧"
+      className="no-scrollbar relative -mx-4 flex gap-1 overflow-x-auto px-3 lg:mx-0 lg:grid lg:grid-cols-2 lg:gap-2 lg:overflow-visible lg:px-0"
+    >
       {packs.map((pack) => {
         const active = pack.id === selectedId;
         const complete = pack.ownedCount >= pack.cardCount;
-        const progress = pack.cardCount
-          ? (pack.ownedCount / pack.cardCount) * 100
-          : 0;
         return (
           <li
             key={pack.id}
-            className={cn(
-              "rounded-2xl border-2 border-ink bg-card transition-[box-shadow,transform]",
-              active
-                ? "shadow-hard ring-4 ring-mustard"
-                : "hover:-translate-y-0.5 hover:shadow-hard-sm",
-            )}
+            data-active={active}
+            className="shrink-0 lg:min-w-0"
           >
             <button
               type="button"
               aria-pressed={active}
               disabled={disabled}
               onClick={() => onSelect(pack.id)}
-              className="flex w-full items-center gap-3 p-3 text-left disabled:cursor-not-allowed"
+              className={cn(
+                "flex w-[76px] flex-col items-center gap-1 rounded-xl p-1 lg:w-full lg:flex-row lg:gap-3 lg:p-2.5 lg:text-left",
+                "disabled:cursor-not-allowed",
+                active
+                  ? "lg:bg-card lg:ring-2 lg:ring-ink"
+                  : "lg:bg-card/60 lg:hover:bg-card",
+              )}
             >
-              <div className="relative size-16 shrink-0 overflow-hidden rounded-xl border-2 border-ink bg-paper-2">
+              <span
+                className={cn(
+                  "relative block size-14 shrink-0 overflow-hidden rounded-xl bg-paper-2",
+                  active &&
+                    "ring-2 ring-ink ring-offset-2 ring-offset-paper lg:ring-0 lg:ring-offset-0",
+                )}
+              >
                 {pack.thumbnailUrl ? (
                   <Image
                     src={pack.thumbnailUrl}
                     alt=""
                     fill
-                    sizes="64px"
+                    sizes="56px"
                     className="object-cover"
                   />
                 ) : (
-                  <CapsuleMark className="absolute inset-0 m-auto size-9" />
+                  <CapsuleMark className="absolute inset-0 m-auto size-8" />
                 )}
-              </div>
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2">
-                  <p className="truncate font-bold">{pack.name}</p>
-                  {complete && (
-                    <span className="shrink-0 rounded-md border-2 border-ink bg-mustard px-1 font-display text-[10px] leading-4">
-                      COMP
-                    </span>
+              </span>
+              <span className="block w-full min-w-0">
+                <span
+                  className={cn(
+                    "block truncate text-center text-[11px] lg:text-left lg:font-bold lg:text-[15px]",
+                    active ? "font-bold text-ink" : "text-ink-2 lg:text-ink",
                   )}
-                </div>
-                <p className="truncate text-xs text-ink-2">
-                  {pack.isMine
-                    ? "あなたのパック"
-                    : pack.creatorName
-                      ? `by ${pack.creatorName}`
-                      : "作者不明"}
-                  {" ・ "}全 {pack.cardCount} 種
-                </p>
-                <div className="mt-1.5 flex items-center gap-2">
-                  <div className="h-2 flex-1 overflow-hidden rounded-full border border-ink bg-paper-2">
-                    <div
-                      className="h-full bg-rarity-r transition-[width] duration-500"
-                      style={{ width: `${progress}%` }}
-                    />
-                  </div>
-                  <span className="font-mono text-[11px] text-ink-2 tabular-nums">
-                    {pack.ownedCount}/{pack.cardCount}
-                  </span>
-                </div>
-              </div>
-              <span
-                aria-hidden
-                className={cn(
-                  "grid size-6 shrink-0 place-items-center rounded-full border-2 border-ink",
-                  active ? "bg-ink text-paper" : "bg-card",
-                )}
-              >
-                {active && <Check className="size-3.5" strokeWidth={3} />}
+                >
+                  {pack.name}
+                </span>
+                <span className="hidden truncate text-ink-2 text-xs lg:block">
+                  {packAuthor(pack)}
+                  {" ・ "}
+                  {complete
+                    ? "コンプリート"
+                    : `${pack.ownedCount}/${pack.cardCount}枚`}
+                </span>
               </span>
             </button>
-            <details className="group border-t-2 border-dashed border-line px-3 py-2">
-              <summary className="flex cursor-pointer list-none items-center gap-1 text-xs font-bold text-ink-2 [&::-webkit-details-marker]:hidden">
-                提供割合
-                <ChevronDown className="size-3.5 transition-transform group-open:rotate-180" />
-              </summary>
-              <ul className="mt-2 grid grid-cols-5 gap-1.5 pb-1">
-                {RARITY_LIST.map((r) => (
-                  <li key={r} className="flex flex-col items-center gap-1">
-                    <RarityTag rarity={r} size="sm" />
-                    <span
-                      className={cn(
-                        "font-mono text-[11px] tabular-nums",
-                        !pack.odds[r] && "text-ink-3",
-                      )}
-                    >
-                      {pack.odds[r] ? formatPercent(pack.odds[r]) : "—"}
-                    </span>
-                    <span className="text-[10px] text-ink-3">
-                      {pack.countByRarity[r] ?? 0}種
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </details>
           </li>
         );
       })}

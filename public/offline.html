@@ -6,7 +6,7 @@
       name="viewport"
       content="width=device-width, initial-scale=1, viewport-fit=cover"
     />
-    <meta name="theme-color" content="#f4efe6" />
+    <meta name="theme-color" content="#eff1f2" />
     <title>オフライン | PhotoGacha</title>
     <!-- 電波が無いときに public/sw.js が返す画面。フォントや CSS を読みに行けないので、すべてこのファイルに書く -->
     <style>
@@ -23,13 +23,8 @@
           max(16px, env(safe-area-inset-right))
           max(24px, env(safe-area-inset-bottom))
           max(16px, env(safe-area-inset-left));
-        background-color: #f4efe6;
-        background-image: radial-gradient(
-          rgb(33 29 26 / 0.09) 1px,
-          transparent 1.2px
-        );
-        background-size: 22px 22px;
-        color: #211d1a;
+        background-color: #eff1f2;
+        color: #1a1c1e;
         font-family: "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif;
         -webkit-tap-highlight-color: transparent;
       }
@@ -38,10 +33,8 @@
         max-width: 360px;
         padding: 32px 24px;
         text-align: center;
-        background: #fffdf8;
-        border: 2px solid #211d1a;
-        border-radius: 24px;
-        box-shadow: 5px 5px 0 0 #211d1a;
+        background: #fff;
+        border-radius: 16px;
       }
       svg {
         width: 56px;
@@ -53,7 +46,7 @@
       }
       p {
         margin: 0;
-        color: #5c554d;
+        color: #51575d;
         font-size: 15px;
         line-height: 1.7;
       }
@@ -65,22 +58,20 @@
         margin-top: 24px;
         height: 48px;
         padding: 0 28px;
-        border: 2px solid #211d1a;
-        border-radius: 999px;
-        background: #e0402a;
+        border: 0;
+        border-radius: 12px;
+        background: #d7321f;
         color: #fff;
         font: inherit;
         font-size: 16px;
         font-weight: 700;
-        box-shadow: 3px 3px 0 0 #211d1a;
         cursor: pointer;
       }
       button:active {
-        transform: translate(3px, 3px);
-        box-shadow: none;
+        background: #b02414;
       }
       button:focus-visible {
-        outline: 3px solid #2f6fd0;
+        outline: 3px solid #1a1c1e;
         outline-offset: 2px;
       }
     </style>
@@ -88,17 +79,17 @@
   <body>
     <main>
       <svg viewBox="0 0 32 32" aria-hidden="true">
-        <path d="M3 16a13 13 0 0 1 26 0Z" fill="#8a8279" />
-        <path d="M3 16h26a13 13 0 0 1-26 0Z" fill="#fffdf8" />
+        <circle cx="16" cy="16" r="14" fill="#f4f5f6" />
+        <path d="M2 16a14 14 0 0 1 28 0Z" fill="#b6bcc1" />
+        <path d="M2 16h28" stroke="#1a1c1e" stroke-opacity=".4" stroke-width="1.2" />
         <circle
           cx="16"
           cy="16"
-          r="13"
+          r="13.5"
           fill="none"
-          stroke="#211d1a"
-          stroke-width="2.5"
+          stroke="#1a1c1e"
+          stroke-opacity=".32"
         />
-        <path d="M3 16h26" stroke="#211d1a" stroke-width="2.5" />
       </svg>
       <h1>オフラインです</h1>
       <p>

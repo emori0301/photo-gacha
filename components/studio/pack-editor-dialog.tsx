@@ -4,6 +4,7 @@ import { Check, ImagePlus } from "lucide-react";
 import Image from "next/image";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import { PhotoCard } from "@/components/cards/photo-card";
 import { RarityTag } from "@/components/cards/rarity";
 import { Button } from "@/components/ui/button";
 import {
@@ -20,18 +21,16 @@ import {
   uploadImage,
 } from "@/lib/client/upload";
 import {
-  PACK_CREATE_REWARD,
-  PACK_REWARD_DAILY_LIMIT,
-} from "@/lib/constants/points";
-import {
+  compareRarity,
   DEFAULT_RARITY_RATES,
   RARITY_LIST,
+  RATE_PRESETS,
   type Rarity,
   type RarityRates,
 } from "@/lib/constants/rarity";
-import { isValidRarityRates } from "@/lib/gacha";
+import { effectiveRates, isValidRarityRates } from "@/lib/gacha";
 import { errorMessage, trpc } from "@/lib/trpc/client";
-import { cn } from "@/lib/utils";
+import { cn, formatPercent } from "@/lib/utils";
 import { RateEditor } from "./rate-editor";
 
 export type EditablePack = {
@@ -43,19 +42,26 @@ export type EditablePack = {
   rarityRates: RarityRates;
 };
 
+export type CreatedPack = { id: string; name: string; bonusGranted: number };
+
 type Photo = { id: string; name: string; imageUrl: string; rarity: Rarity };
 
 export function PackEditorDialog({
   open,
   onOpenChange,
   pack,
+  initialImageIds,
   photos,
+  onCreated,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** null なら新規作成 */
   pack: EditablePack | null;
+  /** 新規作成のとき、最初から選んでおくカード */
+  initialImageIds: string[];
   photos: Photo[];
+  onCreated: (pack: CreatedPack) => void;
 }) {
   const id = useId();
   const utils = trpc.useUtils();
@@ -65,9 +71,11 @@ export function PackEditorDialog({
 
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
+  // null は「おまかせ」。入れるカードのうち一番レアな写真を使う
   const [cover, setCover] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [rates, setRates] = useState<RarityRates>(DEFAULT_RARITY_RATES);
+  const [customRates, setCustomRates] = useState(false);
   const [autoBalance, setAutoBalance] = useState(true);
   const [filter, setFilter] = useState<Rarity | "ALL">("ALL");
   const [uploadingCover, setUploadingCover] = useState(false);
@@ -78,11 +86,13 @@ export function PackEditorDialog({
     setName(pack?.name ?? "");
     setDescription(pack?.description ?? "");
     setCover(pack?.thumbnailUrl ?? null);
-    setSelected(new Set(pack?.imageIds ?? []));
-    setRates(pack?.rarityRates ?? { ...DEFAULT_RARITY_RATES });
+    setSelected(new Set(pack?.imageIds ?? initialImageIds));
+    const initialRates = pack?.rarityRates ?? { ...DEFAULT_RARITY_RATES };
+    setRates(initialRates);
+    setCustomRates(!presetOf(initialRates));
     setFilter("ALL");
     setTriedSubmit(false);
-  }, [open, pack]);
+  }, [open, pack, initialImageIds]);
 
   const countByRarity = useMemo(() => {
     const counts: Partial<Record<Rarity, number>> = {};
@@ -99,6 +109,17 @@ export function PackEditorDialog({
   // 選べる写真の中にカバーが無い（アップロードした画像など）場合も表示する
   const coverIsPhoto =
     cover !== null && photos.some((p) => p.imageUrl === cover);
+
+  const chosen = photos.filter((p) => selected.has(p.id));
+  const autoCover = [...chosen].sort((a, b) =>
+    compareRarity(b.rarity, a.rarity),
+  )[0]?.imageUrl;
+  const odds = effectiveRates(
+    rates,
+    chosen.map((p) => p.rarity),
+    countByRarity,
+  );
+  const preset = customRates ? null : presetOf(rates);
 
   const toggle = (photoId: string) =>
     setSelected((prev) => {
@@ -139,7 +160,7 @@ export function PackEditorDialog({
   const problems = [
     !name.trim() && "パック名を入力してください",
     selected.size === 0 && "カードを 1 枚以上選んでください",
-    !isValidRarityRates(rates) && "排出率の合計を 100% にしてください",
+    !isValidRarityRates(rates) && "確率の合計を 100% にしてください",
   ].filter(Boolean) as string[];
 
   const pending = create.isPending || update.isPending;
@@ -151,9 +172,9 @@ export function PackEditorDialog({
     const input = {
       name,
       description,
-      thumbnailUrl: cover,
+      thumbnailUrl: cover ?? autoCover ?? null,
       // 選択の順番ではなく一覧の並び順で保存する
-      imageIds: photos.filter((p) => selected.has(p.id)).map((p) => p.id),
+      imageIds: chosen.map((p) => p.id),
       rarityRates: rates,
     };
     try {
@@ -162,11 +183,7 @@ export function PackEditorDialog({
         toast.success("パックを保存しました");
       } else {
         const created = await create.mutateAsync(input);
-        toast.success(
-          created.bonusGranted > 0
-            ? `パックを作りました（+${created.bonusGranted}pt）`
-            : "パックを作りました（今日の作成ボーナスは上限に達しています）",
-        );
+        onCreated({ ...created, name: name.trim() });
         void utils.user.me.invalidate();
       }
       void utils.pack.invalidate();
@@ -182,12 +199,7 @@ export function PackEditorDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         title={pack ? "パックを編集" : "新しいパック"}
-        description={
-          pack
-            ? undefined
-            : `作ると +${PACK_CREATE_REWARD}pt（1 日 ${PACK_REWARD_DAILY_LIMIT} 回まで）。削除すると返却します。`
-        }
-        className="max-w-4xl"
+        className="max-w-3xl"
         onInteractOutside={(e) => e.preventDefault()}
       >
         <form
@@ -195,121 +207,44 @@ export function PackEditorDialog({
           className="flex min-h-0 flex-1 flex-col"
           noValidate
         >
-          <DialogBody className="space-y-8">
-            <div className="grid gap-4 md:grid-cols-2">
-              <Field
-                label="パック名"
-                htmlFor={`${id}-name`}
-                counter={{ value: name.length, max: 30 }}
-              >
-                <Input
-                  id={`${id}-name`}
-                  value={name}
-                  maxLength={30}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="例: 夏休みの記録"
-                  aria-invalid={triedSubmit && !name.trim()}
-                />
-              </Field>
-              <Field
-                label="説明（任意）"
-                htmlFor={`${id}-desc`}
-                counter={{ value: description.length, max: 120 }}
-              >
-                <Textarea
-                  id={`${id}-desc`}
-                  value={description}
-                  maxLength={120}
-                  rows={1}
-                  className="min-h-11"
-                  onChange={(e) => setDescription(e.target.value)}
-                />
-              </Field>
-            </div>
-
-            <fieldset>
-              <legend className="mb-2 text-sm font-bold">
-                カバー画像（任意）
-              </legend>
-              <div className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1 pb-2">
-                <button
-                  type="button"
-                  onClick={() => coverInput.current?.click()}
-                  disabled={uploadingCover}
-                  className="grid size-16 shrink-0 place-items-center rounded-xl border-2 border-dashed border-ink/50 bg-paper text-ink-2 hover:bg-paper-2"
-                  aria-label="カバー画像をアップロード"
-                >
-                  <ImagePlus
-                    className={cn("size-5", uploadingCover && "animate-pulse")}
-                  />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setCover(null)}
-                  aria-pressed={cover === null}
-                  className={cn(
-                    "size-16 shrink-0 rounded-xl border-2 border-ink bg-paper text-xs font-bold",
-                    cover === null && "ring-4 ring-mustard",
-                  )}
-                >
-                  なし
-                </button>
-                {cover && !coverIsPhoto && (
-                  <button
-                    type="button"
-                    aria-pressed
-                    className="relative size-16 shrink-0 overflow-hidden rounded-xl border-2 border-ink ring-4 ring-mustard"
-                  >
-                    <Image
-                      src={cover}
-                      alt="アップロードしたカバー"
-                      fill
-                      sizes="64px"
-                      className="object-cover"
-                    />
-                  </button>
-                )}
-                {photos.map((p) => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => setCover(p.imageUrl)}
-                    aria-pressed={cover === p.imageUrl}
-                    aria-label={`${p.name} をカバーにする`}
-                    className={cn(
-                      "relative size-16 shrink-0 overflow-hidden rounded-xl border-2 border-ink",
-                      cover === p.imageUrl && "ring-4 ring-mustard",
-                    )}
-                  >
-                    <Image
-                      src={p.imageUrl}
-                      alt=""
-                      fill
-                      sizes="64px"
-                      className="object-cover"
-                    />
-                  </button>
-                ))}
-              </div>
-              <input
-                ref={coverInput}
-                type="file"
-                accept={ACCEPT_IMAGES}
-                className="sr-only"
-                tabIndex={-1}
-                onChange={(e) => onCoverFile(e.target.files?.[0])}
+          <DialogBody className="space-y-7">
+            <Field
+              label="パック名"
+              htmlFor={`${id}-name`}
+              counter={{ value: name.length, max: 30 }}
+              error={
+                triedSubmit && !name.trim() && "パック名を入力してください"
+              }
+            >
+              <Input
+                id={`${id}-name`}
+                value={name}
+                maxLength={30}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="例: 夏休みの記録"
+                aria-invalid={triedSubmit && !name.trim()}
               />
-            </fieldset>
+            </Field>
 
-            <fieldset>
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                <legend className="text-sm font-bold">
+            <fieldset className="min-w-0">
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <legend className="float-left font-bold text-sm">
                   入れるカード
-                  <span className="ml-2 font-mono text-ink-2">
-                    {selected.size} 枚
+                  <span className="ml-2 font-normal text-ink-2 tabular-nums">
+                    {photos.length}枚中 {selected.size}枚
                   </span>
                 </legend>
-                <div className="flex flex-wrap items-center gap-1.5">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={toggleVisible}
+                  disabled={visiblePhotos.length === 0}
+                >
+                  {allVisibleSelected ? "全部外す" : "全部入れる"}
+                </Button>
+              </div>
+              {photos.length > 12 && (
+                <div className="mb-2 flex gap-1.5">
                   {(["ALL", ...RARITY_LIST] as const).map((r) => (
                     <button
                       key={r}
@@ -317,32 +252,26 @@ export function PackEditorDialog({
                       aria-pressed={filter === r}
                       onClick={() => setFilter(r)}
                       className={cn(
-                        "h-7 rounded-full border-2 border-ink px-2.5 text-xs font-bold",
-                        filter === r ? "bg-ink text-paper" : "bg-card",
+                        "h-9 flex-1 rounded-lg px-2 font-bold text-xs sm:flex-none sm:px-3.5",
+                        filter === r
+                          ? "bg-ink text-white"
+                          : "bg-paper hover:bg-paper-2",
                       )}
                     >
-                      {r === "ALL" ? "すべて" : r}
+                      {r === "ALL" ? "全部" : r}
                     </button>
                   ))}
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={toggleVisible}
-                    disabled={visiblePhotos.length === 0}
-                  >
-                    {allVisibleSelected ? "表示中を外す" : "表示中を全部入れる"}
-                  </Button>
                 </div>
-              </div>
+              )}
               {triedSubmit && selected.size === 0 && (
                 <p
                   role="alert"
-                  className="mb-2 text-sm font-medium text-red-deep"
+                  className="mb-2 font-bold text-red-deep text-sm"
                 >
                   カードを 1 枚以上選んでください
                 </p>
               )}
-              <ul className="grid max-h-[340px] grid-cols-3 gap-2 overflow-y-auto rounded-2xl border-2 border-ink/15 bg-paper p-2 sm:grid-cols-5 md:grid-cols-6">
+              <ul className="grid max-h-[320px] grid-cols-4 gap-2 overflow-y-auto rounded-xl bg-paper p-2 sm:grid-cols-6 md:grid-cols-7">
                 {visiblePhotos.map((p) => {
                   const on = selected.has(p.id);
                   return (
@@ -353,61 +282,156 @@ export function PackEditorDialog({
                         aria-pressed={on}
                         aria-label={`${p.name}（${p.rarity}）`}
                         className={cn(
-                          "relative block aspect-4/5 w-full overflow-hidden rounded-xl border-2 border-ink transition-transform",
-                          on
-                            ? "ring-4 ring-red"
-                            : "opacity-75 hover:opacity-100",
+                          "relative block w-full rounded-md",
+                          on ? "ring-[3px] ring-ink" : "opacity-60",
                         )}
                       >
-                        <Image
-                          src={p.imageUrl}
-                          alt=""
-                          fill
-                          sizes="120px"
-                          className="object-cover"
+                        <PhotoCard
+                          card={p}
+                          compact
+                          tilt={false}
+                          sizes="100px"
                         />
-                        <RarityTag
-                          rarity={p.rarity}
-                          size="sm"
-                          className="absolute top-1 left-1"
-                        />
-                        <span
-                          className={cn(
-                            "absolute right-1 bottom-1 z-10 grid size-6 place-items-center rounded-full border-2 border-ink",
-                            on ? "bg-red text-white" : "bg-card/90",
-                          )}
-                        >
-                          {on && <Check className="size-3.5" strokeWidth={3} />}
-                        </span>
-                        <span className="absolute inset-x-0 bottom-0 truncate bg-gradient-to-t from-ink/70 px-1.5 pt-4 pb-1 pr-8 text-left text-[11px] font-bold text-white">
-                          {p.name}
-                        </span>
+                        {on && (
+                          <span className="absolute top-1 right-1 grid size-5 place-items-center rounded-full bg-ink text-white">
+                            <Check className="size-3" strokeWidth={3.5} />
+                          </span>
+                        )}
                       </button>
                     </li>
                   );
                 })}
                 {visiblePhotos.length === 0 && (
-                  <li className="col-span-full py-6 text-center text-sm text-ink-2">
+                  <li className="col-span-full py-6 text-center text-ink-2 text-sm">
                     このレア度のカードはありません
                   </li>
                 )}
               </ul>
             </fieldset>
 
-            <fieldset>
-              <legend className="mb-3 text-sm font-bold">排出率</legend>
-              <RateEditor
-                rates={rates}
-                onChange={setRates}
-                autoBalance={autoBalance}
-                onAutoBalanceChange={setAutoBalance}
-                countByRarity={countByRarity}
+            <fieldset className="min-w-0">
+              <legend className="mb-2 font-bold text-sm">レアの出やすさ</legend>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {RATE_PRESETS.map((p) => (
+                  <ChoiceButton
+                    key={p.id}
+                    active={preset?.id === p.id}
+                    label={p.label}
+                    hint={p.hint}
+                    onClick={() => {
+                      setRates({ ...p.rates });
+                      setCustomRates(false);
+                    }}
+                  />
+                ))}
+                <ChoiceButton
+                  active={customRates}
+                  label="自分で決める"
+                  hint="数字で細かく変える"
+                  onClick={() => setCustomRates(true)}
+                />
+              </div>
+              {customRates ? (
+                <div className="mt-4">
+                  <RateEditor
+                    rates={rates}
+                    onChange={setRates}
+                    autoBalance={autoBalance}
+                    onAutoBalanceChange={setAutoBalance}
+                    countByRarity={countByRarity}
+                  />
+                </div>
+              ) : (
+                chosen.length > 0 && (
+                  <p className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-ink-2 text-sm">
+                    このパックでは
+                    {[...RARITY_LIST]
+                      .reverse()
+                      .filter((r) => odds[r])
+                      .map((r) => (
+                        <span
+                          key={r}
+                          className="inline-flex items-center gap-1 tabular-nums"
+                        >
+                          <RarityTag rarity={r} />
+                          {formatPercent(odds[r] ?? 0)}
+                        </span>
+                      ))}
+                  </p>
+                )
+              )}
+            </fieldset>
+
+            <fieldset className="min-w-0">
+              <legend className="mb-2 font-bold text-sm">表紙</legend>
+              <div className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto p-1">
+                <CoverButton
+                  active={cover === null}
+                  label="表紙をおまかせにする"
+                  src={autoCover ?? null}
+                  onClick={() => setCover(null)}
+                >
+                  おまかせ
+                </CoverButton>
+                <button
+                  type="button"
+                  onClick={() => coverInput.current?.click()}
+                  disabled={uploadingCover}
+                  className="grid size-18 shrink-0 place-items-center rounded-xl bg-paper text-ink-2 hover:bg-paper-2"
+                  aria-label="表紙の写真をアップロード"
+                >
+                  <ImagePlus
+                    className={cn("size-5", uploadingCover && "animate-pulse")}
+                  />
+                </button>
+                {cover && !coverIsPhoto && (
+                  <CoverButton
+                    active
+                    label="アップロードした表紙"
+                    src={cover}
+                  />
+                )}
+                {photos.map((p) => (
+                  <CoverButton
+                    key={p.id}
+                    active={cover === p.imageUrl}
+                    label={`${p.name} を表紙にする`}
+                    src={p.imageUrl}
+                    onClick={() => setCover(p.imageUrl)}
+                  />
+                ))}
+              </div>
+              <p className="mt-1.5 text-ink-2 text-xs">
+                おまかせでは、入れたカードのうち一番レアな写真になります。
+              </p>
+              <input
+                ref={coverInput}
+                type="file"
+                accept={ACCEPT_IMAGES}
+                className="sr-only"
+                tabIndex={-1}
+                aria-hidden
+                onChange={(e) => onCoverFile(e.target.files?.[0])}
               />
             </fieldset>
+
+            <Field
+              label="説明（任意）"
+              htmlFor={`${id}-desc`}
+              counter={{ value: description.length, max: 120 }}
+            >
+              <Textarea
+                id={`${id}-desc`}
+                value={description}
+                maxLength={120}
+                rows={2}
+                onChange={(e) => setDescription(e.target.value)}
+              />
+            </Field>
           </DialogBody>
           <DialogFooter>
             {triedSubmit && problems.length > 0 && (
-              <p className="mr-auto text-sm font-medium text-red-deep">
+              <p className="mr-auto font-bold text-red-deep text-sm">
                 {problems[0]}
               </p>
             )}
@@ -421,5 +445,81 @@ export function PackEditorDialog({
         </form>
       </DialogContent>
     </Dialog>
+  );
+}
+
+function presetOf(rates: RarityRates) {
+  return RATE_PRESETS.find((p) =>
+    RARITY_LIST.every((r) => p.rates[r] === rates[r]),
+  );
+}
+
+function ChoiceButton({
+  active,
+  label,
+  hint,
+  onClick,
+}: {
+  active: boolean;
+  label: string;
+  hint: string;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={active}
+      onClick={onClick}
+      className={cn(
+        "rounded-xl px-3 py-2.5 text-left transition-colors",
+        active ? "bg-ink text-white" : "bg-paper hover:bg-paper-2",
+      )}
+    >
+      <span className="block font-bold text-sm">{label}</span>
+      <span
+        className={cn(
+          "mt-0.5 block text-xs",
+          active ? "text-white/75" : "text-ink-2",
+        )}
+      >
+        {hint}
+      </span>
+    </button>
+  );
+}
+
+function CoverButton({
+  active,
+  label,
+  src,
+  onClick,
+  children,
+}: {
+  active: boolean;
+  label: string;
+  src: string | null;
+  onClick?: () => void;
+  children?: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={active}
+      aria-label={label}
+      onClick={onClick}
+      className={cn(
+        "relative size-18 shrink-0 overflow-hidden rounded-xl bg-paper-2",
+        active && "ring-[3px] ring-ink",
+      )}
+    >
+      {src && (
+        <Image src={src} alt="" fill sizes="72px" className="object-cover" />
+      )}
+      {children && (
+        <span className="absolute inset-x-0 bottom-0 bg-ink py-1 text-center font-bold text-[11px] text-white leading-none">
+          {children}
+        </span>
+      )}
+    </button>
   );
 }

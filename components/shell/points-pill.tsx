@@ -2,13 +2,17 @@
 
 import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
+import { PointIcon } from "./icons";
 
 /** ポイント表示。値が変わると差分がふわっと浮かぶ。 */
 export function PointsPill({
   points,
+  bonus = false,
   className,
 }: {
   points: number | undefined;
+  /** 今日のボーナスをまだ受け取っていない */
+  bonus?: boolean;
   className?: string;
 }) {
   const prev = useRef(points);
@@ -32,28 +36,29 @@ export function PointsPill({
   return (
     <div
       className={cn(
-        "relative inline-flex h-10 items-center gap-1.5 rounded-full border-2 border-ink bg-mustard pr-3 pl-1.5 shadow-hard-sm sm:gap-2 sm:pr-3.5",
+        "relative inline-flex h-11 items-center gap-1.5 rounded-xl px-2 font-bold transition-colors hover:bg-ink/6",
         className,
       )}
       aria-live="polite"
     >
-      <span
-        aria-hidden
-        className="grid size-7 place-items-center rounded-full border-2 border-ink bg-card font-display text-xs"
-      >
-        P
+      <span className="relative">
+        <PointIcon className="size-5 text-ink-2" />
+        {bonus && (
+          <span
+            aria-hidden
+            className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-red ring-2 ring-card"
+          />
+        )}
       </span>
-      <span className="font-mono text-base font-medium tabular-nums">
-        {points ?? "—"}
-      </span>
+      <span className="text-lg tabular-nums">{points ?? "—"}</span>
       <span className="sr-only">ポイント</span>
-      <span className="text-xs font-bold">pt</span>
+      <span className="text-xs text-ink-2">pt</span>
       {deltas.map((d) => (
         <span
           key={d.id}
           aria-hidden
           className={cn(
-            "pointer-events-none absolute -top-1 right-1 animate-float-up font-mono text-sm font-bold",
+            "pointer-events-none absolute -top-1 right-1 animate-float-up text-sm",
             d.value > 0 ? "text-rarity-r" : "text-red-deep",
           )}
         >

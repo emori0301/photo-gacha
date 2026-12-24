@@ -35,10 +35,7 @@ export function Segmented<T extends string>({
       ref={group}
       role="radiogroup"
       aria-label={label}
-      className={cn(
-        "inline-flex flex-wrap gap-1 rounded-full border-2 border-ink bg-card p-1",
-        className,
-      )}
+      className={cn("inline-flex rounded-xl bg-ink/8 p-1", className)}
       onKeyDown={(e) => {
         if (e.key === "ArrowRight" || e.key === "ArrowDown") {
           e.preventDefault();
@@ -61,9 +58,11 @@ export function Segmented<T extends string>({
             tabIndex={active ? 0 : -1}
             onClick={() => onChange(o.value)}
             className={cn(
-              "rounded-full font-bold transition-colors",
-              size === "sm" ? "h-7 px-3 text-xs" : "h-8 px-4 text-sm",
-              active ? "bg-ink text-paper" : "text-ink-2 hover:text-ink",
+              "rounded-lg font-bold transition-colors",
+              size === "sm" ? "h-8 px-2.5 text-xs" : "h-9 px-4 text-sm",
+              active
+                ? "bg-card text-ink shadow-[0_1px_2px_rgb(26_28_30/0.2)]"
+                : "text-ink-2 hover:text-ink",
               active && o.className,
             )}
           >
